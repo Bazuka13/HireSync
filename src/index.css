@@ -1,0 +1,77 @@
+@import "tailwindcss";
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=DM+Sans:wght@400;500;700&display=swap');
+
+@theme {
+  --color-background: #F8FAFC;
+  --color-foreground: #0F172A;
+  --color-muted: #64748B;
+  --color-accent: #5C4DFF;
+  --color-accent-light: #7E73FF;
+  --color-accent-secondary: #0EA5E9;
+  
+  --font-display: "Plus Jakarta Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", "Inter", ui-sans-serif, system-ui, sans-serif;
+
+  /* Neumorphic Shadows (Tailwind 4 custom utilities) */
+  --shadow-extruded: 10px 10px 20px rgba(100, 116, 139, 0.12), -10px -10px 20px rgba(255, 255, 255, 1);
+  --shadow-extruded-hover: 14px 14px 28px rgba(100, 116, 139, 0.18), -14px -14px 28px rgba(255, 255, 255, 1);
+  --shadow-extruded-sm: 5px 5px 10px rgba(100, 116, 139, 0.08), -5px -5px 10px rgba(255, 255, 255, 1);
+  --shadow-inset: inset 5px 5px 10px rgba(100, 116, 139, 0.1), inset -5px -5px 10px rgba(255, 255, 255, 1);
+  --shadow-inset-deep: inset 10px 10px 20px rgba(100, 116, 139, 0.15), inset -10px -10px 20px rgba(255, 255, 255, 1);
+  --shadow-inset-sm: inset 2px 2px 4px rgba(100, 116, 139, 0.1), inset -2px -2px 4px rgba(255, 255, 255, 1);
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+  
+  body {
+    @apply bg-background text-foreground font-sans antialiased selection:bg-accent/20 selection:text-accent;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display tracking-tight;
+  }
+}
+
+@layer utilities {
+  .nm-card {
+    @apply bg-background shadow-extruded rounded-[32px] transition-all duration-300 ease-out;
+  }
+
+  .nm-card:hover {
+    @apply shadow-extruded-hover -translate-y-0.5;
+  }
+
+  .nm-button {
+    @apply bg-background shadow-extruded rounded-2xl px-6 py-3 font-bold transition-all duration-300 ease-out active:shadow-inset active:translate-y-[0.5px] border-none outline-none focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-background;
+  }
+
+  .nm-button-primary {
+    @apply bg-accent text-white shadow-extruded rounded-2xl px-6 py-3 font-bold transition-all duration-300 ease-out hover:bg-accent-light active:shadow-inset active:translate-y-[0.5px] border-none outline-none focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-background;
+  }
+
+  .nm-well {
+    @apply shadow-inset-deep rounded-2xl bg-background transition-all duration-500;
+  }
+
+  .nm-inset {
+    @apply shadow-inset rounded-2xl bg-background;
+  }
+
+  .nm-track {
+    @apply shadow-inset-sm rounded-full bg-background overflow-hidden;
+  }
+}
+
+
+@keyframes float {
+  0% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-10px) rotate(2deg); }
+  100% { transform: translateY(0px) rotate(0deg); }
+}
+
+.animate-float {
+  animation: float 3s ease-in-out infinite;
+}
