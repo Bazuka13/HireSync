@@ -129,6 +129,7 @@ class Candidate(db.Model):
     fraud_flags = db.Column(db.JSON)
     bias_report = db.Column(db.Text)
     status = db.Column(db.String(30), default="pending")  # pending | screened | shortlisted | rejected
+    is_vectorized = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     job = db.relationship("Job", back_populates="candidates")
@@ -144,6 +145,7 @@ class Candidate(db.Model):
             "fraud_score": self.fraud_score,
             "bias_report": self.bias_report,
             "status": self.status,
+            "is_vectorized": self.is_vectorized,
             "skills": self.skills,
             "parsed_data": self.parsed_data,
             "created_at": self.created_at.isoformat() if self.created_at else None,

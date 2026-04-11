@@ -123,6 +123,12 @@ def run_parsing_agent_node(state: MasterState):
 def run_normalization_agent_node(state: MasterState):
     print(f"[ORCHESTRATOR] -> Handing over to Agent 2 (Normalization)...")
     
+    from app.core.agents.normalization import run_normalization_agent_node as agent_2_logic
+    
+    # Execute the agent logic
+    result = agent_2_logic(state)
+    
+    # Update status and save results to PostgreSQL
     try:
         from app import db
         from app.models.database import Candidate
@@ -130,14 +136,19 @@ def run_normalization_agent_node(state: MasterState):
         if candidate:
             candidate.status = "NORMALIZING"
             db.session.commit()
-            time.sleep(1.5) # UI Visibility
             
-            candidate.status = "COMPLETED"
+            # Save the tags to Candidate.skills as requested
+            candidate.skills = result["normalized_skills"]
+            candidate.status = "MATCHING_READY" # Moving to next stage
             db.session.commit()
-    except Exception:
-        pass
+            print(f"[ORCHESTRATOR] Successfully synced {len(candidate.skills)} skills to PostgreSQL.")
+    except Exception as e:
+        print(f"[ORCHESTRATOR] Database update failed: {e}")
 
-    return {"current_status": "COMPLETED"}
+    return {
+        "normalized_skills": result["normalized_skills"],
+        "current_status": "NORMALIZATION_COMPLETE"
+    }
 
 # ==========================================
 # 4. BUILD THE MASTER GRAPH

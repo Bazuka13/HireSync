@@ -1,0 +1,79 @@
+{
+  "software_and_it": {
+    "backend_development": ["python", "django", "flask", "fastapi", "pydantic", "sqlalchemy", "java", "spring boot", "node.js", "express.js", "nestjs", "go", "golang", "ruby on rails", "c#", ".net core", "php", "laravel", "microservices", "rest api", "graphql", "celery", "poetry", "maven", "gradle"],
+    "frontend_development": ["html5", "css3", "javascript", "typescript", "react", "vue.js", "angular", "next.js", "nuxt.js", "tailwind css", "sass", "redux", "zustand", "context api", "webgl", "pwa", "rxjs", "ngrx"],
+    "mobile_development": ["react native", "flutter", "swift", "kotlin", "objective-c", "android", "ios", "jetpack compose", "swiftui", "dart", "ionic", "xamarin"],
+    "devops_and_cloud": ["aws", "amazon web services", "azure", "gcp", "google cloud platform", "docker", "kubernetes", "k8s", "jenkins", "terraform", "ansible", "cicd", "github actions", "gitlab ci", "linux", "cloud computing", "lambda", "serverless", "prometheus", "grafana", "elk stack", "sentry"],
+    "cybersecurity_and_networking": ["penetration testing", "ethical hacking", "siem", "soc", "owasp", "cryptography", "firewalls", "vulnerability assessment", "incident response", "wireshark", "metasploit", "vpn", "ids/ips", "tcp/ip", "dns", "zero trust", "waf"],
+    "data_engineering": ["apache spark", "hadoop", "apache kafka", "dbt", "apache airflow", "snowflake", "bigquery", "data warehousing", "etl", "redshift", "luigi", "prefect", "databricks"],
+    "blockchain_and_web3": ["blockchain", "web3", "solidity", "smart contracts", "ethereum", "truffle", "hardhat", "ethers.js", "ipfs", "nft", "dao", "defi", "solana", "hyperledger"],
+    "game_development": ["unity", "unreal engine", "c# for unity", "c++ for unreal", "godot", "blender", "three.js", "opengl", "vulkan", "shaders"],
+    "ar_vr_iot": ["raspberry pi", "esp32", "mqtt", "iot protocols", "sensors", "firmware", "arcore", "arkit", "oculus", "mixed reality", "metaverse"],
+    "system_and_low_level": ["c", "c++", "cpp", "c++17", "embedded c", "arduino", "rust", "cargo", "webassembly", "assembly", "x86", "arm"]
+  },
+  "data_and_ai": {
+    "artificial_intelligence": ["llm", "large language models", "nlp", "computer vision", "generative ai", "gpt", "bert", "huggingface", "langchain", "prompt engineering", "deep learning", "neural networks", "llama"],
+    "machine_learning": ["scikit-learn", "tensorflow", "pytorch", "keras", "xgboost", "predictive modeling", "clustering", "reinforcement learning", "random forest", "lightgbm", "catboost"],
+    "data_science": ["pandas", "numpy", "matplotlib", "seaborn", "r programming", "statistics", "probability", "jupyter", "data visualization", "exploratory data analysis"],
+    "business_intelligence": ["tableau", "power bi", "looker", "business analytics", "sql", "dashboarding", "data storytelling", "metabase"]
+  },
+  "business_and_finance": {
+    "accounting": ["gaap", "ifrs", "accounts payable", "accounts receivable", "general ledger", "reconciliation", "tax compliance", "auditing", "cost accounting", "tally", "quickbooks"],
+    "banking_and_fintech": ["investment banking", "wealth management", "fintech", "payment gateways", "aml", "kyc", "risk management", "credit analysis", "trading", "commercial banking"],
+    "financial_planning_and_analysis": ["fpa", "financial modeling", "budgeting", "forecasting", "capital budgeting", "valuation", "ratio analysis", "equity research"],
+    "investment_management": ["asset management", "portfolio management", "hedge funds", "private equity", "venture capital", "derivatives", "fixed income", "capital markets"],
+    "insurance": ["underwriting", "actuarial science", "claims processing", "reinsurance", "risk assessment", "policy administration"]
+  },
+  "marketing_and_sales": {
+    "digital_marketing": ["seo", "sem", "google analytics", "ppc", "content marketing", "social media marketing", "email marketing", "marketing automation", "growth hacking", "hubspot"],
+    "content_strategy": ["copywriting", "content creation", "blogging", "video marketing", "brand strategy", "storytelling", "influencer marketing", "public relations"],
+    "sales_and_business_development": ["lead generation", "crm", "salesforce", "negotiation", "account management", "b2b sales", "pipeline management", "cold calling", "sales strategy"],
+    "customer_success_and_support": ["customer experience", "churn reduction", "onboarding", "retention", "user engagement", "upselling", "zendesk", "ticketing systems"]
+  },
+  "healthcare_and_biotech": {
+    "clinical_medicine": ["patient care", "diagnostic", "internal medicine", "nursing", "pharmaceuticals", "clinical trials", "epidemiology", "telehealth", "medical ethics"],
+    "biotechnology_and_research": ["genetic engineering", "crispr", "molecular biology", "bioinformatics", "bioprocessing", "drug development", "lab management", "cell culture"],
+    "healthcare_administration": ["hospital management", "medical billing", "ehr", "hipaa compliance", "healthcare policy", "medical records", "revenue cycle management"]
+  },
+  "legal_and_compliance": {
+    "law_practice": ["corporate law", "intellectual property", "litigation", "legal research", "contract drafting", "arbitration", "family law", "criminal law", "legal writing"],
+    "compliance_and_risk": ["iso standards", "gdpr", "data privacy", "risk assessment", "compliance auditing", "environmental regulations", "safety standards", "kyc/aml"]
+  },
+  "engineering_industrial": {
+    "mechanical_engineering": ["cad", "solidworks", "thermodynamics", "robotics", "fluid mechanics", "manufacturing", "hvac", "cnc machining", "mechatronics", "finite element analysis"],
+    "electrical_engineering": ["circuit design", "pcb layout", "embedded systems", "power electronics", "fpga", "microcontrollers", "signal processing", "control systems"],
+    "civil_and_structural": ["autocad", "structural analysis", "urban planning", "geotechnical engineering", "construction management", "bim", "surveying", "transportation engineering"],
+    "aerospace_engineering": ["aerodynamics", "propulsion", "avionics", "satellite systems", "orbital mechanics", "flight dynamics", "spacecraft design"],
+    "chemical_engineering": ["process engineering", "petrochemicals", "thermodynamics", "mass transfer", "reactor design", "biochemical engineering"]
+  },
+  "human_resources_and_education": {
+    "hr_management": ["talent acquisition", "employee relations", "performance management", "payroll administration", "labor laws", "onboarding", "benefits specialist", "hris"],
+    "education_and_training": ["curriculum development", "instructional design", "e-learning", "pedagogy", "academic research", "special education", "learning management systems"]
+  },
+  "operations_and_logistics": {
+    "supply_chain_management": ["logistics", "procurements", "inventory management", "warehouse management", "erp", "sap mm", "distribution", "shipping", "strategic sourcing"],
+    "manufacturing_operations": ["six sigma", "lean manufacturing", "kaizen", "quality assurance", "tqm", "process optimization", "standardization", "supply chain logistics"]
+  },
+  "creative_and_design": {
+    "ui_ux_design": ["figma", "adobe xd", "wireframing", "prototyping", "user research", "usability testing", "interaction design", "accessibility"],
+    "graphic_and_visual_design": ["adobe photoshop", "adobe illustrator", "branding", "typography", "layout design", "print design", "illustration"],
+    "media_production": ["video editing", "adobe premiere pro", "motion graphics", "after effects", "photography", "cinematography", "audio engineering", "podcasting"]
+  },
+  "real_estate_and_construction": {
+    "real_estate_services": ["property management", "real estate development", "valuation", "leasing", "facility management", "mortgage", "appraisal", "commercial real estate"],
+    "construction_operations": ["project estimation", "safety management", "site supervision", "building codes", "sustainable construction", "heavy equipment"]
+  },
+  "energy_and_environment": {
+    "renewable_and_sustainability": ["solar energy", "wind power", "sustainability", "environmental impact", "carbon footprint", "water treatment", "green building"],
+    "mining_and_natural_resources": ["geology", "seismology", "petroleum engineering", "hydrology", "geophysics", "mineral exploration", "well logging"]
+  },
+  "hospitality_and_retail": {
+    "hospitality_management": ["hotel management", "culinary arts", "event planning", "tourism", "front office", "housekeeping", "concierge", "f&b management"],
+    "retail_and_ecommerce": ["merchandising", "e-commerce", "inventory control", "point of sale", "visual merchandising", "shopify", "magento"]
+  },
+  "specialized_services": {
+    "agriculture_and_agritech": ["agritech", "precision farming", "horticulture", "agronomy", "livestock management", "food safety", "soil science"],
+    "logistics_and_transport": ["freight forwarding", "customs brokerage", "maritime", "aviation logistics", "last-mile delivery", "supply chain analytics"],
+    "public_sector_and_policy": ["public policy", "social work", "urban development", "non-profit management", "fundraising", "grant writing"]
+  }
+}
