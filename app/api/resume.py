@@ -5,7 +5,9 @@ Upload resumes and trigger the AI matching pipeline.
 All routes are PROTECTED.
 """
 
-from flask import Blueprint, request, jsonify
+import os
+import threading
+from flask import Blueprint, request, jsonify, current_app
 from flask_jwt_extended import jwt_required, get_jwt_identity
 
 from app import db
@@ -36,8 +38,13 @@ def upload_resume(job_id):
     if ext not in allowed:
         return jsonify({"error": f"File type not allowed. Accepted: {', '.join(allowed)}"}), 400
 
-    # TODO: Upload to S3 via app.services.s3_storage
-    resume_url = f"pending://uploads/{file.filename}"
+    # Save to local uploads block
+    upload_dir = os.path.join(current_app.root_path, 'uploads')
+    os.makedirs(upload_dir, exist_ok=True)
+    file_path = os.path.join(upload_dir, file.filename)
+    file.save(file_path)
+
+    resume_url = f"local://uploads/{file.filename}"
 
     candidate = Candidate(
         job_id=job.id,
@@ -47,7 +54,32 @@ def upload_resume(job_id):
     db.session.add(candidate)
     db.session.commit()
 
-    # TODO: Trigger agent pipeline via app.core.orchestrator
+    # Trigger agent pipeline via app.core.orchestrator in background
+    from app.core.orchestrator import build_master_orchestrator
+    app_instance = current_app._get_current_object()
+    
+    def run_pipeline_bg(app_obj, candidate_id, path):
+        with app_obj.app_context():
+            orchestrator_app = build_master_orchestrator()
+            
+            initial_state = {
+                "candidate_id": candidate_id,
+                "file_path": path,
+                "company_context": {}, 
+                "agent_config": {},
+                "parsed_profile": None,
+                "normalized_skills": None,
+                "match_results": None,
+                "error": None,
+                "current_status": "QUEUED"
+            }
+            try:
+                orchestrator_app.invoke(initial_state)
+            except Exception as e:
+                print(f"[ORCHESTRATOR ERROR] Thread failed: {e}")
+
+    threading.Thread(target=run_pipeline_bg, args=(app_instance, candidate.id, file_path)).start()
+
     return jsonify({
         "message": "Resume uploaded. Processing will begin shortly.",
         "candidate_id": candidate.id,

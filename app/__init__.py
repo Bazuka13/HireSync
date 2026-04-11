@@ -43,7 +43,7 @@ def create_app(config_name: str = "development") -> Flask:
         from app.models.database import User
         return User.query.get(int(user_id))
 
-    @login_manager.unauthorized
+    @login_manager.unauthorized_handler
     def unauthorized_callback():
         from flask import jsonify
         return jsonify({

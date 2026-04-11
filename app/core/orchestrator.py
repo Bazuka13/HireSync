@@ -17,7 +17,7 @@ parser_subgraph = build_agent_1_graph()
 # 2. DEFINE THE MASTER STATE
 # ==========================================
 class MasterState(TypedDict):
-    candidate_id: str
+    candidate_id: int
     file_path: str
     
     # Context & Configuration injected from PostgreSQL
@@ -57,9 +57,39 @@ def run_parsing_agent_node(state: MasterState):
     
     if result.get("error"):
         print(f"[ORCHESTRATOR] [ERROR] Agent 1 Failed: {result['error']}")
+        
+        # Log failure logic here if needed (via fallback or outside Node)
+        try:
+            from app import db
+            from app.models.database import Candidate
+            candidate = Candidate.query.get(state["candidate_id"])
+            if candidate:
+                candidate.status = "error"
+                db.session.commit()
+        except RuntimeError:
+            pass # Testing without app context
+            
         return {"error": result["error"], "current_status": "FAILED_AT_PARSING"}
         
     print(f"[ORCHESTRATOR] [OK] Agent 1 Parsing Successful!")
+    
+    # Persist the output to the database
+    try:
+        from app import db
+        from app.models.database import Candidate
+        candidate = Candidate.query.get(state["candidate_id"])
+        if candidate:
+            parsed = result["parsed_json"]
+            personal_info = parsed.get("personal_information", {})
+            candidate.name = personal_info.get("name")
+            candidate.email = personal_info.get("contact")
+            candidate.location = personal_info.get("location")
+            candidate.parsed_data = parsed
+            candidate.status = "PARSING_COMPLETE"
+            db.session.commit()
+    except RuntimeError:
+        pass # Handle standalone testing without app context
+
     return {
         "parsed_profile": result["parsed_json"],
         "current_status": "PARSING_COMPLETE"
@@ -120,10 +150,10 @@ if __name__ == "__main__":
         "normalization_agent": {"threshold": 0.70}
     }
     
-    app = build_master_orchestrator()
+    app_graph = build_master_orchestrator()
     
     initial_state = {
-        "candidate_id": "CAND-001",
+        "candidate_id": 999, # Dummy ID
         "file_path": TEST_FILE,
         "company_context": mock_company_context,
         "agent_config": mock_agent_config,
@@ -134,7 +164,7 @@ if __name__ == "__main__":
         "current_status": "QUEUED"
     }
     
-    final_state = app.invoke(initial_state)
+    final_state = app_graph.invoke(initial_state)
     
     import json
     print("\n" + "="*50)
