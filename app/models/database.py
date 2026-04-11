@@ -10,15 +10,15 @@ from app import db
 
 
 class User(UserMixin, db.Model):
-    """Registered user (employer or developer)."""
+    """Registered user (company or developer)."""
     __tablename__ = "users"
 
     id = db.Column(db.Integer, primary_key=True)
     email = db.Column(db.String(255), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
-    first_name = db.Column(db.String(100), nullable=False)
-    last_name = db.Column(db.String(100), nullable=False)
-    role = db.Column(db.String(20), nullable=False, default="employer")  # employer | developer | admin
+    full_name = db.Column(db.String(200), nullable=False)
+    role = db.Column(db.String(20), nullable=False, default="company")  # company | developer | admin
+    primary_use_case = db.Column(db.String(50), nullable=True)  # developer only: Job Search, Freelancing, etc.
     is_active = db.Column(db.Boolean, default=True)
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
     updated_at = db.Column(
@@ -35,9 +35,9 @@ class User(UserMixin, db.Model):
         return {
             "id": self.id,
             "email": self.email,
-            "first_name": self.first_name,
-            "last_name": self.last_name,
+            "full_name": self.full_name,
             "role": self.role,
+            "primary_use_case": self.primary_use_case,
             "is_active": self.is_active,
             "company_id": self.company_id,
             "created_at": self.created_at.isoformat() if self.created_at else None,
@@ -51,8 +51,7 @@ class Company(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(255), nullable=False)
     industry = db.Column(db.String(100))
-    size = db.Column(db.String(20))  # 1-10, 11-100, 101-500, 500+
-    website = db.Column(db.String(255))
+    size = db.Column(db.String(20))  # 1-10, 11-100, 101-500, 500+ 
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
 
     # ── Relationships ──

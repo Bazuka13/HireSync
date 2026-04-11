@@ -25,13 +25,12 @@ def test_register(client):
     resp = client.post("/api/auth/register", json={
         "email": "test@example.com",
         "password": "securepass123",
-        "first_name": "John",
-        "last_name": "Doe",
-        "role": "employer",
+        "full_name": "John Doe",
+        "role": "company",
         "company_name": "TestCorp",
     })
     assert resp.status_code == 201
-    assert "access_token" in resp.json
+    assert "user" in resp.json
 
 
 def test_login(client):
@@ -39,8 +38,7 @@ def test_login(client):
     client.post("/api/auth/register", json={
         "email": "login@example.com",
         "password": "securepass123",
-        "first_name": "Jane",
-        "last_name": "Doe",
+        "full_name": "Jane Doe",
     })
     # Login
     resp = client.post("/api/auth/login", json={
@@ -48,7 +46,7 @@ def test_login(client):
         "password": "securepass123",
     })
     assert resp.status_code == 200
-    assert "access_token" in resp.json
+    assert "user" in resp.json
 
 
 def test_protected_route_without_token(client):
@@ -57,18 +55,15 @@ def test_protected_route_without_token(client):
 
 
 def test_protected_route_with_token(client):
-    # Register
-    reg = client.post("/api/auth/register", json={
+    # Register (creates session)
+    client.post("/api/auth/register", json={
         "email": "auth@example.com",
         "password": "securepass123",
-        "first_name": "Auth",
-        "last_name": "User",
+        "full_name": "Auth User",
+        "role": "company",
         "company_name": "AuthCorp",
     })
-    token = reg.json["access_token"]
 
-    # Access protected route
-    resp = client.get("/api/jobs/", headers={
-        "Authorization": f"Bearer {token}"
-    })
+    # Access protected route (session-based)
+    resp = client.get("/api/jobs/")
     assert resp.status_code == 200

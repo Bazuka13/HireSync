@@ -22,13 +22,16 @@ auth_bp = Blueprint("auth", __name__)
 class RegisterSchema(Schema):
     email = fields.Email(required=True)
     password = fields.String(required=True, validate=validate.Length(min=8, max=128))
-    first_name = fields.String(required=True, validate=validate.Length(min=1, max=100))
-    last_name = fields.String(required=True, validate=validate.Length(min=1, max=100))
+    full_name = fields.String(required=True, validate=validate.Length(min=1, max=200))
     role = fields.String(
-        load_default="employer",
-        validate=validate.OneOf(["employer", "developer"]),
+        load_default="company",
+        validate=validate.OneOf(["company", "developer"]),
     )
-    # Optional company fields (for employer registration)
+    # Developer-only fields
+    primary_use_case = fields.String(
+        validate=validate.OneOf(["Job Search", "Freelancing", "Open Source", "Networking"]),
+    )
+    # Company-only fields (for company registration)
     company_name = fields.String(validate=validate.Length(max=255))
     company_industry = fields.String(validate=validate.Length(max=100))
     company_size = fields.String(validate=validate.OneOf(["1-10", "11-100", "101-500", "500+"]))
@@ -65,9 +68,9 @@ def register():
     # Hash password
     pw_hash = bcrypt.generate_password_hash(validated["password"]).decode("utf-8")
 
-    # Optionally create company for employer accounts
+    # Optionally create company for company accounts
     company = None
-    if validated.get("role") == "employer" and validated.get("company_name"):
+    if validated.get("role") == "company" and validated.get("company_name"):
         company = Company(
             name=validated["company_name"],
             industry=validated.get("company_industry"),
@@ -80,9 +83,9 @@ def register():
     user = User(
         email=validated["email"],
         password_hash=pw_hash,
-        first_name=validated["first_name"],
-        last_name=validated["last_name"],
-        role=validated.get("role", "employer"),
+        full_name=validated["full_name"],
+        role=validated.get("role", "company"),
+        primary_use_case=validated.get("primary_use_case"),
         company_id=company.id if company else None,
     )
     db.session.add(user)
@@ -166,10 +169,10 @@ def update_profile():
     """Update current user's profile."""
     data = request.get_json(silent=True) or {}
 
-    if "first_name" in data:
-        current_user.first_name = data["first_name"]
-    if "last_name" in data:
-        current_user.last_name = data["last_name"]
+    if "full_name" in data:
+        current_user.full_name = data["full_name"]
+    if "primary_use_case" in data:
+        current_user.primary_use_case = data["primary_use_case"]
 
     db.session.commit()
 
