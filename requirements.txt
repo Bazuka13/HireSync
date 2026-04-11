@@ -1,0 +1,7 @@
+langchain
+langchain-groq
+langgraph
+pydantic
+pdfplumber
+python-docx
+python-dotenv

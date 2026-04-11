@@ -50,7 +50,9 @@ import {
   MousePointer2,
   AlertTriangle,
   LayoutGrid,
-  List
+  List,
+  Plus,
+  X
 } from "lucide-react";
 
 const Navbar = ({ currentPage, setCurrentPage, onLogin, onSignUp }) => {
@@ -106,16 +108,16 @@ const Navbar = ({ currentPage, setCurrentPage, onLogin, onSignUp }) => {
   );
 };
 
-const HomePage = () => (
+const HomePage = ({ onAction }) => (
   <>
-    <Hero />
+    <Hero onAction={onAction} />
     <FeaturesSummary />
     <TechEcosystem />
     <CTA />
   </>
 );
 
-const Hero = () => (
+const Hero = ({ onAction }) => (
   <section className="relative max-w-7xl mx-auto px-8 pt-40 pb-20 text-center overflow-hidden">
     {/* Neumorphic Decorative Background Bubbles */}
     <div className="absolute top-10 left-0 w-72 h-72 rounded-full shadow-inset opacity-60 animate-float"></div>
@@ -164,10 +166,10 @@ const Hero = () => (
       transition={{ delay: 0.3 }}
       className="flex flex-col md:flex-row items-center justify-center gap-6 mb-24 relative z-10"
     >
-      <button className="nm-button-primary rounded-full !px-8 !py-4 text-sm tracking-wide">
+      <button onClick={() => onAction?.()} className="nm-button-primary rounded-full !px-8 !py-4 text-sm tracking-wide">
         Deploy Hiring Agent
       </button>
-      <button className="nm-button rounded-full !px-8 !py-4 text-sm text-accent hover:text-accent-light bg-background/50 backdrop-blur-sm shadow-nm-card border border-white/40">
+      <button onClick={() => onAction?.()} className="nm-button rounded-full !px-8 !py-4 text-sm text-accent hover:text-accent-light bg-background/50 backdrop-blur-sm shadow-nm-card border border-white/40">
         View Interactive Demo
       </button>
     </motion.div>
@@ -483,8 +485,11 @@ const CTA = () => (
   </section>
 );
 
-const DashboardPage = ({ onSelectCandidate }) => {
+const DashboardPage = ({ onSelectCandidate, context, onUpdateContext }) => {
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showNewJobModal, setShowNewJobModal] = useState(false);
+  const [showContextModal, setShowContextModal] = useState(false);
 
   const candidates = [
     { 
@@ -599,7 +604,15 @@ const DashboardPage = ({ onSelectCandidate }) => {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-16 gap-8">
         <div>
           <h1 className="text-4xl font-black text-foreground mb-3 tracking-tight">Employer Dashboard</h1>
-          <p className="text-muted text-base">Welcome back, Alex. Here's your talent intelligence overview.</p>
+          <div className="flex items-center gap-4">
+            <p className="text-muted text-base">Welcome back, Alex. Here's your talent intelligence overview.</p>
+            <button 
+              onClick={() => setShowContextModal(true)}
+              className="flex items-center gap-2 px-3 py-1 nm-inset rounded-full text-[10px] font-black text-accent uppercase tracking-tighter hover:shadow-inset-deep transition-all"
+            >
+              <Zap className="w-3 h-3" /> Context Active
+            </button>
+          </div>
         </div>
         <div className="flex items-center gap-4">
           <button className="flex items-center gap-2 px-5 py-2.5 nm-button text-sm text-foreground">
@@ -657,7 +670,7 @@ const DashboardPage = ({ onSelectCandidate }) => {
               )}
             </AnimatePresence>
           </div>
-          <button className="nm-button-primary flex items-center gap-2 group">
+          <button onClick={() => setShowUploadModal(true)} className="nm-button-primary flex items-center gap-2 group">
             <Upload className="w-4 h-4 transition-transform group-hover:-translate-y-0.5" />
             Upload
           </button>
@@ -688,6 +701,55 @@ const DashboardPage = ({ onSelectCandidate }) => {
       ))}
     </section>
 
+    {/* Company Context Summary Card - New */}
+    <motion.div 
+      initial={{ opacity: 0, y: 20 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="nm-card p-10 mb-16 relative overflow-hidden group border-2 border-white/50"
+    >
+      <div className="absolute top-0 right-0 w-64 h-64 bg-accent/5 rounded-full blur-3xl -mr-32 -mt-32"></div>
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-8 relative z-10">
+        <div className="flex-grow max-w-2xl">
+          <div className="flex items-center gap-3 mb-6">
+            <div className="w-10 h-10 nm-well flex items-center justify-center rounded-xl">
+              <Sparkles className="w-5 h-5 text-accent" />
+            </div>
+            <h2 className="text-xl font-black text-foreground uppercase tracking-tight">Active Strategic Context</h2>
+          </div>
+          <p className="text-sm text-muted font-medium mb-8 leading-relaxed italic">
+            "{context.mission || "Establish your company mission to help agents optimize your talent pipeline."}"
+          </p>
+          <div className="flex flex-wrap gap-4">
+            <div className="nm-inset px-4 py-2 rounded-xl flex items-center gap-3">
+              <span className="text-[10px] font-black text-muted uppercase tracking-widest">Stack:</span>
+              <div className="flex gap-2">
+                {context.techStack && context.techStack.length > 0 ? (
+                  <>
+                    {context.techStack.slice(0, 3).map(tech => (
+                      <span key={tech} className="text-xs font-bold text-foreground">{tech}</span>
+                    ))}
+                    {context.techStack.length > 3 && <span className="text-xs font-bold text-accent">+{context.techStack.length - 3}</span>}
+                  </>
+                ) : (
+                  <span className="text-xs font-bold text-muted/50 italic">Not set</span>
+                )}
+              </div>
+            </div>
+            <div className="nm-inset px-4 py-2 rounded-xl flex items-center gap-3">
+              <span className="text-[10px] font-black text-muted uppercase tracking-widest">Priority:</span>
+              <span className="text-xs font-bold text-accent-secondary uppercase">{context.hiringPriority}</span>
+            </div>
+          </div>
+        </div>
+        <button 
+          onClick={() => setShowContextModal(true)}
+          className="nm-button-primary !px-8 !py-4 text-xs font-black uppercase tracking-widest rounded-2xl flex items-center gap-2 flex-shrink-0"
+        >
+          Refine Intelligence <Settings2 className="w-4 h-4" />
+        </button>
+      </div>
+    </motion.div>
+
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-12 mb-20">
         {/* Recent Job Postings */}
@@ -697,7 +759,15 @@ const DashboardPage = ({ onSelectCandidate }) => {
               Recent Job Postings
               <span className="px-3 py-1 nm-inset text-accent-secondary rounded text-[10px] font-black uppercase tracking-tighter">Live View</span>
             </h2>
-            <button className="text-accent text-sm font-bold hover:text-accent-light transition-colors">View All</button>
+            <div className="flex items-center gap-4">
+              <button 
+                onClick={() => setShowNewJobModal(true)}
+                className="nm-button-primary !px-4 !py-2 text-xs flex items-center gap-2"
+              >
+                <Plus className="w-3 h-3" /> Create Job
+              </button>
+              <button className="text-accent text-sm font-bold hover:text-accent-light transition-colors">View All</button>
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -877,32 +947,179 @@ const DashboardPage = ({ onSelectCandidate }) => {
       </div>
     </section>
 
-    {/* Quick Upload Widget */}
-    <div className="fixed bottom-12 right-12 w-96 nm-card p-8 shadow-extruded-hover z-40">
-      <div className="flex items-center justify-between mb-8">
-        <h3 className="font-black text-foreground text-sm uppercase tracking-widest">Quick Upload</h3>
-        <button className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all">
-          <Settings2 className="w-5 h-5" />
-        </button>
-      </div>
-      <div className="nm-well rounded-2xl p-10 flex flex-col items-center justify-center gap-4 hover:shadow-inset-deep transition-all cursor-pointer group">
-        <Upload className="w-12 h-12 text-muted group-hover:text-accent transition-all duration-500 group-hover:-translate-y-1" />
-        <div className="text-center">
-          <p className="text-sm font-bold text-foreground">Drag & drop resumes</p>
-          <p className="text-[10px] text-muted font-medium mt-1">PDF, DOCX, TXT (Max 50MB)</p>
+    {/* Modals */}
+    <AnimatePresence>
+      {showUploadModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className="w-full max-w-md nm-card p-10 relative"
+          >
+            <button onClick={() => setShowUploadModal(false)} className="absolute top-6 right-6 md:w-10 md:h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-foreground">
+               <X className="w-5 h-5" />
+            </button>
+            <h3 className="font-black text-foreground text-sm uppercase tracking-widest mb-8">Quick Upload</h3>
+            <div className="nm-well rounded-2xl p-10 flex flex-col items-center justify-center gap-4 hover:shadow-inset-deep transition-all cursor-pointer group mb-8 border-2 border-dashed border-muted/20 hover:border-accent/50">
+              <Upload className="w-12 h-12 text-muted group-hover:text-accent transition-all duration-500 group-hover:-translate-y-1" />
+              <div className="text-center">
+                <p className="text-sm font-bold text-foreground">Drag & drop resumes</p>
+                <p className="text-[10px] text-muted font-medium mt-1">PDF, DOCX, TXT (Max 50MB)</p>
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <div className="flex gap-2">
+                <div className="w-2.5 h-2.5 rounded-full nm-well bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]"></div>
+                <div className="w-2.5 h-2.5 rounded-full nm-well bg-background"></div>
+                <div className="w-2.5 h-2.5 rounded-full nm-well bg-background"></div>
+              </div>
+              <button 
+                onClick={() => setShowUploadModal(false)}
+                className="nm-button-primary !px-6 !py-3 !text-[11px] uppercase tracking-widest font-black"
+              >
+                Parse Now
+              </button>
+            </div>
+          </motion.div>
         </div>
-      </div>
-      <div className="mt-8 flex items-center justify-between">
-        <div className="flex gap-2">
-          <div className="w-2.5 h-2.5 rounded-full nm-well bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]"></div>
-          <div className="w-2.5 h-2.5 rounded-full nm-well bg-background"></div>
-          <div className="w-2.5 h-2.5 rounded-full nm-well bg-background"></div>
+      )}
+
+      {showNewJobModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className="w-full max-w-lg nm-card p-10 relative"
+          >
+            <button onClick={() => setShowNewJobModal(false)} className="absolute top-6 right-6 md:w-10 md:h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-foreground">
+               <X className="w-5 h-5" />
+            </button>
+            <h3 className="font-black text-foreground text-sm uppercase tracking-widest mb-8">Create New Job Profile</h3>
+            
+            <div className="space-y-6 mb-8">
+              <div>
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest mb-2 block">Job Title</label>
+                <input type="text" placeholder="e.g. Senior Frontend Engineer" className="w-full nm-inset bg-background px-4 py-3 rounded-xl text-sm font-bold text-foreground focus:outline-none focus:shadow-inset-deep transition-all" />
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest mb-2 block">Department</label>
+                <input type="text" placeholder="e.g. Engineering" className="w-full nm-inset bg-background px-4 py-3 rounded-xl text-sm font-bold text-foreground focus:outline-none focus:shadow-inset-deep transition-all" />
+              </div>
+              <div>
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest mb-2 block">Required Skills</label>
+                <input type="text" placeholder="e.g. React, TypeScript, System Design" className="w-full nm-inset bg-background px-4 py-3 rounded-xl text-sm font-bold text-foreground focus:outline-none focus:shadow-inset-deep transition-all" />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-4 border-t border-muted/10 pt-6">
+              <button 
+                onClick={() => setShowNewJobModal(false)}
+                className="nm-button !px-6 !py-3 !text-[11px] uppercase tracking-widest font-black text-muted"
+              >
+                Cancel
+              </button>
+              <button 
+                onClick={() => setShowNewJobModal(false)}
+                className="nm-button-primary !px-6 !py-3 !text-[11px] uppercase tracking-widest font-black flex items-center gap-2"
+              >
+                <Workflow className="w-4 h-4" /> Initialize Agents
+              </button>
+            </div>
+          </motion.div>
         </div>
-        <button className="nm-button-primary !px-6 !py-3 !text-[11px] uppercase tracking-widest font-black">
-          Parse Now
-        </button>
-      </div>
-    </div>
+      )}
+      {showContextModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-background/80 backdrop-blur-sm">
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className="w-full max-w-2xl nm-card p-12 relative overflow-y-auto max-h-[90vh]"
+          >
+            <button onClick={() => setShowContextModal(false)} className="absolute top-6 right-6 md:w-10 md:h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-foreground">
+               <X className="w-5 h-5" />
+            </button>
+            
+            <div className="mb-10">
+               <h3 className="text-2xl font-black text-foreground mb-2 flex items-center gap-3">
+                 <div className="w-8 h-8 nm-well flex items-center justify-center rounded-lg">
+                   <Settings2 className="text-accent w-4 h-4" />
+                 </div>
+                 Strategic Context Settings
+               </h3>
+               <p className="text-sm text-muted">Update your organizational DNA to tune candidate matching.</p>
+            </div>
+
+            <div className="space-y-10">
+              <div className="space-y-4">
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest ml-1">Company Mission</label>
+                <textarea 
+                  value={context.mission}
+                  onChange={(e) => onUpdateContext({ ...context, mission: e.target.value })}
+                  placeholder="Redefine your mission..."
+                  className="w-full nm-inset-deep bg-background rounded-2xl px-5 py-4 text-sm font-bold text-foreground focus:outline-none transition-all resize-none h-32"
+                />
+              </div>
+
+              <div className="space-y-4">
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest ml-1">Tech Stack DNA</label>
+                <div className="flex flex-wrap gap-3">
+                  {['React', 'Next.js', 'Python', 'Node.js', 'Rust', 'Go', 'AWS', 'TensorFlow'].map(tech => (
+                    <button 
+                      key={tech}
+                      onClick={() => {
+                        const newStack = context.techStack.includes(tech)
+                          ? context.techStack.filter(t => t !== tech)
+                          : [...context.techStack, tech];
+                        onUpdateContext({ ...context, techStack: newStack });
+                      }}
+                      className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
+                        context.techStack.includes(tech) 
+                        ? 'bg-accent/10 border border-accent/20 text-accent' 
+                        : 'nm-well text-muted'
+                      }`}
+                    >
+                      {tech}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                 {[
+                   { label: "Quality", val: "quality" },
+                   { label: "Velocity", val: "speed" },
+                   { label: "Growth", val: "growth" }
+                 ].map(item => (
+                   <button 
+                     key={item.val}
+                     onClick={() => onUpdateContext({ ...context, hiringPriority: item.val })}
+                     className={`flex flex-col items-center gap-1 p-4 rounded-xl transition-all ${
+                       context.hiringPriority === item.val 
+                       ? 'nm-inset-deep border border-accent/20' 
+                       : 'nm-button'
+                     }`}
+                   >
+                     <span className={`text-[10px] font-black uppercase transition-colors ${context.hiringPriority === item.val ? 'text-accent' : 'text-muted'}`}>{item.label}</span>
+                   </button>
+                 ))}
+              </div>
+            </div>
+
+            <div className="mt-12 pt-8 border-t border-muted/5 flex justify-end">
+              <button 
+                onClick={() => setShowContextModal(false)}
+                className="nm-button-primary !px-10 !py-4 text-[10px] font-black uppercase tracking-widest rounded-xl"
+              >
+                Save Changes
+              </button>
+            </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
   </motion.div>
   );
 };
@@ -2205,9 +2422,224 @@ const SignUpPage = ({ onLogin, onComplete }) => {
   );
 };
 
+const CompanyContextOnboarding = ({ context, onUpdate, onComplete }) => {
+  const [step, setStep] = useState(1);
+  const totalSteps = 3;
+
+  const handleUpdate = (field, value) => {
+    onUpdate({ ...context, [field]: value });
+  };
+
+  const nextStep = () => {
+    if (step < totalSteps) setStep(step + 1);
+    else onComplete();
+  };
+
+  const prevStep = () => {
+    if (step > 1) setStep(step - 1);
+  };
+
+  const steps = [
+    {
+      title: "Company Intelligence",
+      subtitle: "Let's define your mission and core goals.",
+      content: (
+        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4">
+          <div className="space-y-3">
+            <label className="text-[10px] font-black text-muted uppercase tracking-widest ml-1">Company Mission</label>
+            <textarea 
+              value={context.mission}
+              onChange={(e) => handleUpdate('mission', e.target.value)}
+              placeholder="e.g. To democratize access to renewable energy using AI-driven optimization..."
+              className="w-full nm-inset-deep bg-background rounded-2xl px-5 py-4 text-foreground font-bold focus:outline-none transition-all resize-none h-32"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            {['Innovation-driven', 'Customer-centric', 'Agile', 'Stability-focused'].map(tag => (
+              <button 
+                key={tag}
+                onClick={() => {
+                  const newTags = context.cultureTags.includes(tag)
+                    ? context.cultureTags.filter(t => t !== tag)
+                    : [...context.cultureTags, tag];
+                  handleUpdate('cultureTags', newTags);
+                }}
+                className={`py-3 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all ${
+                  context.cultureTags.includes(tag) 
+                  ? 'nm-button-primary scale-95' 
+                  : 'nm-button text-muted'
+                }`}
+              >
+                {tag}
+              </button>
+            ))}
+          </div>
+        </div>
+      )
+    },
+    {
+      title: "Technical DNA",
+      subtitle: "What does your engineering stack look like?",
+      content: (
+        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4">
+          <div className="space-y-3">
+            <label className="text-[10px] font-black text-muted uppercase tracking-widest ml-1">Primary Stack</label>
+            <div className="flex flex-wrap gap-3">
+              {['React', 'Next.js', 'Python', 'Node.js', 'Rust', 'Go', 'AWS', 'TensorFlow'].map(tech => (
+                <button 
+                  key={tech}
+                  onClick={() => {
+                    const newStack = context.techStack.includes(tech)
+                      ? context.techStack.filter(t => t !== tech)
+                      : [...context.techStack, tech];
+                    handleUpdate('techStack', newStack);
+                  }}
+                  className={`px-4 py-2 rounded-lg text-[10px] font-black uppercase tracking-widest transition-all ${
+                    context.techStack.includes(tech) 
+                    ? 'bg-accent/10 border border-accent/20 text-accent' 
+                    : 'nm-well text-muted'
+                  }`}
+                >
+                  {tech}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-3">
+            <label className="text-[10px] font-black text-muted uppercase tracking-widest ml-1">Engineering Values</label>
+            <div className="nm-inset-deep rounded-2xl p-4 space-y-4">
+               {[
+                 { label: "Code Quality over Speed", val: "quality" },
+                 { label: "Rapid Experimentation", val: "speed" }
+               ].map(opt => (
+                 <button 
+                   key={opt.val}
+                   onClick={() => handleUpdate('priority', opt.val)}
+                   className="w-full flex items-center justify-between p-3 rounded-xl hover:bg-white/5 transition-all group"
+                 >
+                   <span className="text-xs font-bold text-foreground">{opt.label}</span>
+                   <div className={`w-5 h-5 rounded-full border-2 border-accent flex items-center justify-center ${context.priority === opt.val ? 'bg-accent' : ''}`}>
+                     {context.priority === opt.val && <Check className="w-3 h-3 text-white" />}
+                   </div>
+                 </button>
+               ))}
+            </div>
+          </div>
+        </div>
+      )
+    },
+    {
+      title: "Strategic Fit",
+      subtitle: "How should our agents prioritize candidates?",
+      content: (
+        <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4">
+           <div className="space-y-3">
+            <label className="text-[10px] font-black text-muted uppercase tracking-widest ml-1">Hiring Priority</label>
+            <div className="grid grid-cols-1 gap-4">
+              {[
+                { label: "Quality Above All", desc: "Top 1% technical skill only", val: "quality" },
+                { label: "High Growth Potential", desc: "Junior/Mid-level stars", val: "growth" },
+                { label: "Velocity Focused", desc: "Quickest time to hire", val: "speed" }
+              ].map(item => (
+                <button 
+                  key={item.val}
+                  onClick={() => handleUpdate('hiringPriority', item.val)}
+                  className={`text-left p-5 rounded-2xl transition-all border-2 ${
+                    context.hiringPriority === item.val 
+                    ? 'border-accent/50 nm-inset-deep' 
+                    : 'border-transparent nm-button'
+                  }`}
+                >
+                  <p className="text-sm font-black text-foreground mb-1">{item.label}</p>
+                  <p className="text-[10px] text-muted font-medium">{item.desc}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )
+    }
+  ];
+
+  const currentStep = steps[step - 1];
+
+  return (
+    <motion.div 
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.95 }}
+      className="pt-40 pb-20 max-w-2xl mx-auto px-8 min-h-screen flex flex-col items-center justify-center"
+    >
+      <div className="w-full nm-card rounded-[3rem] p-12 relative overflow-hidden">
+        {/* Progress header */}
+        <div className="flex items-center justify-between mb-12">
+          <div className="flex gap-2">
+            {[1, 2, 3].map(s => (
+              <div 
+                key={s} 
+                className={`h-1.5 rounded-full transition-all duration-500 ${step >= s ? 'w-8 bg-accent' : 'w-4 nm-well'}`} 
+              />
+            ))}
+          </div>
+          <span className="text-[10px] font-black text-muted uppercase tracking-widest">Step {step} of 3</span>
+        </div>
+
+        <div className="mb-12">
+          <h2 className="text-3xl font-black text-foreground mb-2 flex items-center gap-3">
+             <div className="w-10 h-10 nm-well flex items-center justify-center rounded-xl">
+               <Zap className="text-accent w-5 h-5" />
+             </div>
+             {currentStep.title}
+          </h2>
+          <p className="text-sm text-muted font-medium">{currentStep.subtitle}</p>
+        </div>
+
+        <AnimatePresence mode="wait">
+          <motion.div
+            key={step}
+            initial={{ opacity: 0, x: 20 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: -20 }}
+            transition={{ duration: 0.3 }}
+          >
+            {currentStep.content}
+          </motion.div>
+        </AnimatePresence>
+
+        <div className="mt-12 pt-8 border-t border-muted/5 flex items-center justify-between gap-6">
+          <button 
+            onClick={prevStep}
+            disabled={step === 1}
+            className={`px-8 py-4 text-[10px] font-black uppercase tracking-widest rounded-xl transition-all ${step === 1 ? 'opacity-0 pointer-events-none' : 'nm-button text-muted hover:text-foreground'}`}
+          >
+            Back
+          </button>
+          <button 
+            onClick={nextStep}
+            className="nm-button-primary !px-10 !py-4 text-[10px] font-black uppercase tracking-widest rounded-xl flex items-center gap-3"
+          >
+            {step === totalSteps ? 'Finalize Context' : 'Continue'}
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+      
+      <p className="mt-8 text-[10px] text-muted font-bold text-center uppercase tracking-widest">
+        Accuracy is boosted by <span className="text-accent">40%</span> with full company context.
+      </p>
+    </motion.div>
+  );
+};
+
 export default function App() {
   const [currentPage, setCurrentPage] = useState('home');
   const [selectedCandidate, setSelectedCandidate] = useState(null);
+  const [companyContext, setCompanyContext] = useState({
+    mission: "",
+    techStack: [],
+    cultureTags: [],
+    hiringPriority: "quality"
+  });
 
   const handleSelectCandidate = (candidate) => {
     setSelectedCandidate(candidate);
@@ -2228,15 +2660,27 @@ export default function App() {
       <main>
         <AnimatePresence mode="wait">
           {currentPage === 'home' ? (
-            <HomePage key="home" />
+            <HomePage key="home" onAction={() => setCurrentPage('dashboard')} />
           ) : currentPage === 'dashboard' ? (
-            <DashboardPage key="dashboard" onSelectCandidate={handleSelectCandidate} />
+            <DashboardPage 
+              key="dashboard" 
+              onSelectCandidate={handleSelectCandidate} 
+              context={companyContext}
+              onUpdateContext={setCompanyContext}
+            />
           ) : currentPage === 'candidate-profile' ? (
             <CandidateProfilePage key="profile" candidate={selectedCandidate} onBack={handleBackToDashboard} />
           ) : currentPage === 'login' ? (
             <LoginPage key="login" onSignUp={() => setCurrentPage('signup')} onLogin={() => setCurrentPage('dashboard')} />
           ) : currentPage === 'signup' ? (
-            <SignUpPage key="signup" onLogin={() => setCurrentPage('login')} onComplete={() => setCurrentPage('dashboard')} />
+            <SignUpPage key="signup" onLogin={() => setCurrentPage('login')} onComplete={() => setCurrentPage('company-onboarding')} />
+          ) : currentPage === 'company-onboarding' ? (
+            <CompanyContextOnboarding 
+              key="onboarding" 
+              context={companyContext} 
+              onUpdate={setCompanyContext} 
+              onComplete={() => setCurrentPage('dashboard')} 
+            />
           ) : currentPage === 'api' ? (
             <APIPage key="api" />
           ) : currentPage === 'pricing' ? (
