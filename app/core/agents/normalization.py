@@ -19,3 +19,7 @@ class NormalizationAgent:
         """
         # TODO: Implement skill taxonomy mapping
         raise NotImplementedError("Normalization agent not yet implemented")
+
+def run_normalization_agent_node(state):
+    print(f"[ORCHESTRATOR] -> Handing over to Agent 2 (Normalization) - SKIPPING STUB")
+    return {"current_status": "NORMALIZATION_COMPLETE_STUB"}
