@@ -4,7 +4,7 @@ import {
   CheckCircle2, MessageSquare, Check 
 } from "lucide-react";
 
-const Hero = () => (
+const Hero = ({ onAction }) => (
   <section className="relative max-w-7xl mx-auto px-8 pt-40 pb-20 text-center overflow-hidden">
     {/* Neumorphic Decorative Background Bubbles */}
     <div className="absolute top-10 left-0 w-72 h-72 rounded-full shadow-inset opacity-60 animate-float"></div>
@@ -53,10 +53,10 @@ const Hero = () => (
       transition={{ delay: 0.3 }}
       className="flex flex-col md:flex-row items-center justify-center gap-6 mb-24 relative z-10"
     >
-      <button className="nm-button-primary rounded-full !px-8 !py-4 text-sm tracking-wide">
+      <button onClick={onAction} className="nm-button-primary rounded-full !px-8 !py-4 text-sm tracking-wide">
         Deploy Hiring Agent
       </button>
-      <button className="nm-button rounded-full !px-8 !py-4 text-sm text-accent hover:text-accent-light bg-background/50 backdrop-blur-sm shadow-nm-card border border-white/40">
+      <button onClick={onAction} className="nm-button rounded-full !px-8 !py-4 text-sm text-accent hover:text-accent-light bg-background/50 backdrop-blur-sm shadow-nm-card border border-white/40">
         View Interactive Demo
       </button>
     </motion.div>

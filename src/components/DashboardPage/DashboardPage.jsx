@@ -7,8 +7,9 @@ import {
   Gavel, BarChart3, PieChart, Settings2, MessageSquare
 } from "lucide-react";
 
-const DashboardPage = ({ onSelectCandidate }) => {
+const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showUploadModal, setShowUploadModal] = useState(false);
 
   const candidates = [
     { 
@@ -123,7 +124,9 @@ const DashboardPage = ({ onSelectCandidate }) => {
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-16 gap-8">
         <div>
           <h1 className="text-4xl font-black text-foreground mb-3 tracking-tight">Employer Dashboard</h1>
-          <p className="text-muted text-base">Welcome back, Alex. Here's your talent intelligence overview.</p>
+          <p className="text-muted text-base">
+            Welcome back, {currentUser?.full_name?.split(' ')[0] || 'Guest'}. Here's your talent intelligence overview.
+          </p>
         </div>
         <div className="flex items-center gap-4">
           <button className="flex items-center gap-2 px-5 py-2.5 nm-button text-sm text-foreground">
@@ -134,18 +137,25 @@ const DashboardPage = ({ onSelectCandidate }) => {
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted w-4 h-4 group-focus-within:text-accent transition-colors" />
             <input 
               type="text" 
-              placeholder="Search talent..." 
               className="bg-background nm-inset rounded-full py-3 pl-12 pr-6 text-sm focus:outline-none focus:shadow-inset-deep w-48 lg:w-72 transition-all placeholder:text-muted/50"
             />
           </div>
-          <div className="relative">
-            <button 
-              onClick={() => setShowNotifications(!showNotifications)}
-              className={`w-12 h-12 flex items-center justify-center nm-button rounded-full ${showNotifications ? "shadow-inset text-accent" : "text-muted hover:text-foreground"}`}
+          <button 
+              onClick={() => onUpdateContext()}
+              className="flex items-center gap-2 px-5 py-2.5 nm-button text-sm text-foreground bg-background/50 backdrop-blur-sm shadow-nm-card border border-white/40"
+              title="Edit Company Context"
             >
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-2 right-2 w-3 h-3 bg-accent-secondary rounded-full border-2 border-background shadow-[0_0_10px_rgba(56,178,172,0.5)]"></span>
+              <Settings2 className="w-4 h-4 text-accent" />
+              <span className="hidden lg:block">Context</span>
             </button>
+            <div className="relative">
+              <button 
+                onClick={() => setShowNotifications(!showNotifications)}
+                className={`w-12 h-12 flex items-center justify-center nm-button rounded-full ${showNotifications ? "shadow-inset text-accent" : "text-muted hover:text-foreground"}`}
+              >
+                <Bell className="w-5 h-5" />
+                <span className="absolute top-2 right-2 w-3 h-3 bg-accent-secondary rounded-full border-2 border-background shadow-[0_0_10px_rgba(56,178,172,0.5)]"></span>
+              </button>
             
             <AnimatePresence>
               {showNotifications && (
@@ -181,7 +191,10 @@ const DashboardPage = ({ onSelectCandidate }) => {
               )}
             </AnimatePresence>
           </div>
-          <button className="nm-button-primary flex items-center gap-2 group">
+          <button 
+            onClick={() => setShowUploadModal(true)}
+            className="nm-button-primary flex items-center gap-2 group"
+          >
             <Upload className="w-4 h-4 transition-transform group-hover:-translate-y-0.5" />
             Upload
           </button>
@@ -400,32 +413,61 @@ const DashboardPage = ({ onSelectCandidate }) => {
       </div>
     </section>
 
-    {/* Quick Upload Widget */}
-    <div className="fixed bottom-12 right-12 w-96 nm-card p-8 shadow-extruded-hover z-40">
-      <div className="flex items-center justify-between mb-8">
-        <h3 className="font-black text-foreground text-sm uppercase tracking-widest">Quick Upload</h3>
-        <button className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all">
-          <Settings2 className="w-5 h-5" />
-        </button>
-      </div>
-      <div className="nm-well rounded-2xl p-10 flex flex-col items-center justify-center gap-4 hover:shadow-inset-deep transition-all cursor-pointer group">
-        <Upload className="w-12 h-12 text-muted group-hover:text-accent transition-all duration-500 group-hover:-translate-y-1" />
-        <div className="text-center">
-          <p className="text-sm font-bold text-foreground">Drag & drop resumes</p>
-          <p className="text-[10px] text-muted font-medium mt-1">PDF, DOCX, TXT (Max 50MB)</p>
+    {/* Quick Upload Widget - Modal Triggered */}
+    <AnimatePresence>
+      {showUploadModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center">
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => setShowUploadModal(false)}
+            className="absolute inset-0 bg-background/60 backdrop-blur-sm"
+          />
+          <motion.div 
+            initial={{ opacity: 0, scale: 0.9, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.9, y: 20 }}
+            className="relative w-[480px] nm-card p-10 overflow-hidden"
+          >
+            <div className="flex items-center justify-between mb-10">
+              <h3 className="font-black text-foreground text-lg uppercase tracking-widest">Quick Ingest</h3>
+              <button 
+                onClick={() => setShowUploadModal(false)}
+                className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all"
+              >
+                <Settings2 className="w-5 h-5 rotate-45" />
+              </button>
+            </div>
+            <div className="nm-well rounded-[2rem] p-16 flex flex-col items-center justify-center gap-6 hover:shadow-inset-deep transition-all cursor-pointer group border-2 border-dashed border-accent/20">
+              <Upload className="w-16 h-16 text-muted group-hover:text-accent transition-all duration-500 group-hover:-translate-y-2" />
+              <div className="text-center">
+                <p className="text-lg font-bold text-foreground">Drag & drop resumes</p>
+                <p className="text-xs text-muted font-medium mt-2">PDF, DOCX, TXT (Max 50MB)</p>
+              </div>
+            </div>
+            <div className="mt-12 flex items-center justify-between">
+              <div className="flex gap-3">
+                <div className="w-3 h-3 rounded-full nm-well bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]"></div>
+                <div className="w-3 h-3 rounded-full nm-well bg-background"></div>
+                <div className="w-3 h-3 rounded-full nm-well bg-background"></div>
+              </div>
+              <div className="flex gap-4">
+                <button 
+                  onClick={() => setShowUploadModal(false)}
+                  className="px-8 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground"
+                >
+                  Cancel
+                </button>
+                <button className="nm-button-primary !px-10 !py-4 !text-sm uppercase tracking-widest font-black">
+                  Parse Now
+                </button>
+              </div>
+            </div>
+          </motion.div>
         </div>
-      </div>
-      <div className="mt-8 flex items-center justify-between">
-        <div className="flex gap-2">
-          <div className="w-2.5 h-2.5 rounded-full nm-well bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]"></div>
-          <div className="w-2.5 h-2.5 rounded-full nm-well bg-background"></div>
-          <div className="w-2.5 h-2.5 rounded-full nm-well bg-background"></div>
-        </div>
-        <button className="nm-button-primary !px-6 !py-3 !text-[11px] uppercase tracking-widest font-black">
-          Parse Now
-        </button>
-      </div>
-    </div>
+      )}
+    </AnimatePresence>
   </motion.div>
   );
 };

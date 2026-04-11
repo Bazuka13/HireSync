@@ -3,9 +3,9 @@ import FeaturesSummary from '../FeaturesSummary';
 import TechEcosystem from '../TechEcosystem';
 import CTA from '../CTA';
 
-const HomePage = () => (
+const HomePage = ({ onAction }) => (
   <>
-    <Hero />
+    <Hero onAction={onAction} />
     <FeaturesSummary />
     <TechEcosystem />
     <CTA />

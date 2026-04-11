@@ -149,9 +149,11 @@ def logout():
 # ─────────────────────────────────────────────
 
 @auth_bp.route("/me", methods=["GET"])
-@login_required
 def me():
     """Return the currently authenticated user's profile."""
+    if not current_user.is_authenticated:
+        return jsonify({"user": None}), 200
+        
     response = current_user.to_dict()
     if current_user.company:
         response["company"] = current_user.company.to_dict()

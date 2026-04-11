@@ -1,6 +1,6 @@
-import { Cpu } from "lucide-react";
+import { Cpu, LogOut } from "lucide-react";
 
-const Navbar = ({ currentPage, setCurrentPage, onLogin, onSignUp }) => {
+const Navbar = ({ currentPage, setCurrentPage, onLogin, onSignUp, onLogout, currentUser }) => {
   if (currentPage === 'login' || currentPage === 'signup') return null;
 
   return (
@@ -36,18 +36,41 @@ const Navbar = ({ currentPage, setCurrentPage, onLogin, onSignUp }) => {
         ))}
       </nav>
       <div className="flex items-center gap-4">
-        <button 
-          onClick={onLogin}
-          className="text-foreground text-sm font-bold hover:text-accent transition-colors"
-        >
-          Sign In
-        </button>
-        <button 
-          onClick={onSignUp}
-          className="nm-button-primary !px-5 !py-2 !text-sm"
-        >
-          Get Started →
-        </button>
+        {currentUser ? (
+          <div className="flex items-center gap-3">
+             <div className="flex items-center gap-3 pr-2 border-r border-muted/20 hidden md:flex">
+               <span className="text-xs font-bold text-foreground">
+                 {currentUser.full_name.split(' ')[0]}
+               </span>
+               <div className="w-10 h-10 rounded-full nm-well flex items-center justify-center font-black text-accent shadow-inner">
+                 {currentUser.full_name.charAt(0).toUpperCase()}
+               </div>
+             </div>
+             <button 
+               onClick={onLogout}
+               className="flex items-center gap-2 p-2.5 nm-button text-red-500 hover:text-red-600 transition-all rounded-xl group"
+               title="Log Out"
+             >
+               <LogOut className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
+               <span className="text-[10px] font-black uppercase tracking-widest hidden lg:block">Log Out</span>
+             </button>
+          </div>
+        ) : (
+          <>
+            <button 
+              onClick={onLogin}
+              className="text-foreground text-sm font-bold hover:text-accent transition-colors"
+            >
+              Sign In
+            </button>
+            <button 
+              onClick={onSignUp}
+              className="nm-button-primary !px-5 !py-2 !text-sm"
+            >
+              Get Started →
+            </button>
+          </>
+        )}
       </div>
     </header>
   );

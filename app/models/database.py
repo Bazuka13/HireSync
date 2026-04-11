@@ -65,7 +65,6 @@ class Company(db.Model):
             "name": self.name,
             "industry": self.industry,
             "size": self.size,
-            "website": self.website,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
 

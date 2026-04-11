@@ -1,9 +1,39 @@
 import { useState } from "react";
 import { motion } from "motion/react";
-import { Cpu, Eye, EyeOff } from "lucide-react";
+import { Cpu, Eye, EyeOff, Loader2 } from "lucide-react";
 
 const LoginPage = ({ onSignUp, onLogin }) => {
   const [showPassword, setShowPassword] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    setError("");
+    setLoading(true);
+
+    try {
+        const response = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'include',
+            body: JSON.stringify({ email, password })
+        });
+        const data = await response.json();
+        
+        if (!response.ok) {
+            throw new Error(data.error || 'Login failed');
+        }
+        
+        if (onLogin) onLogin(data.user);
+    } catch (err) {
+        setError(err.message);
+    } finally {
+        setLoading(false);
+    }
+  };
 
   return (
     <motion.div 
@@ -65,11 +95,19 @@ const LoginPage = ({ onSignUp, onLogin }) => {
             <p className="text-muted text-sm font-bold">Enter your credentials to access your workspace.</p>
           </div>
 
+          {error && (
+              <div className="mb-8 p-4 bg-red-500/10 border border-red-500/20 rounded-2xl text-red-500 text-sm font-bold text-center">
+                  {error}
+              </div>
+          )}
+
           <div className="space-y-8">
             <div className="space-y-3">
               <label className="text-[10px] font-black text-muted uppercase tracking-widest ml-1">Email Address</label>
               <input 
                 type="email" 
+                value={email}
+                onChange={e => setEmail(e.target.value)}
                 placeholder="name@company.com"
                 className="w-full nm-inset-deep bg-background rounded-xl px-5 py-4 text-foreground font-bold focus:outline-none transition-all placeholder:text-muted/40"
               />
@@ -83,6 +121,8 @@ const LoginPage = ({ onSignUp, onLogin }) => {
               <div className="relative">
                 <input 
                   type={showPassword ? "text" : "password"} 
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
                   placeholder="••••••••"
                   className="w-full nm-inset-deep bg-background rounded-xl px-5 py-4 text-foreground font-bold focus:outline-none transition-all placeholder:text-muted/40"
                 />
@@ -96,10 +136,11 @@ const LoginPage = ({ onSignUp, onLogin }) => {
             </div>
 
             <button 
-              onClick={onLogin}
-              className="w-full py-5 nm-button-primary bg-accent text-white font-black rounded-2xl uppercase tracking-widest text-xs transition-all mt-4"
+              onClick={handleLogin}
+              disabled={loading || !email || !password}
+              className="w-full py-5 nm-button-primary bg-accent text-white font-black rounded-2xl uppercase tracking-widest text-xs transition-all mt-4 disabled:opacity-50 flex items-center justify-center"
             >
-              Sign In
+              {loading ? <Loader2 className="w-5 h-5 animate-spin" /> : "Sign In"}
             </button>
 
             <div className="relative flex items-center py-6">
