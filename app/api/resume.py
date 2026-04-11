@@ -2,13 +2,13 @@
 Resume Blueprint
 ================
 Upload resumes and trigger the AI matching pipeline.
-All routes are PROTECTED.
+All routes are PROTECTED (session-based via Flask-Login middleware).
 """
 
 import os
 import threading
 from flask import Blueprint, request, jsonify, current_app
-from flask_jwt_extended import jwt_required, get_jwt_identity
+from flask_login import current_user
 
 from app import db
 from app.models.database import User, Job, Candidate
@@ -16,16 +16,44 @@ from app.models.database import User, Job, Candidate
 resume_bp = Blueprint("resume", __name__)
 
 
+@resume_bp.route("/upload", methods=["POST"])
+def upload_resume_auto():
+    """Upload a resume — auto-creates a 'General Intake' job if none exists."""
+    user = current_user
+
+    # Auto-create a default job if user's company has none
+    company = user.company
+    if not company:
+        return jsonify({"error": "No company associated with this account"}), 400
+
+    job = Job.query.filter_by(company_id=company.id).order_by(Job.created_at.desc()).first()
+    if not job:
+        job = Job(
+            company_id=company.id,
+            title="General Intake",
+            description="Auto-created job for quick resume ingestion.",
+            status="active"
+        )
+        db.session.add(job)
+        db.session.commit()
+
+    return _handle_upload(user, job)
+
+
 @resume_bp.route("/upload/<int:job_id>", methods=["POST"])
-@jwt_required()
 def upload_resume(job_id):
     """Upload a resume file for a specific job."""
-    user = User.query.get(int(get_jwt_identity()))
+    user = current_user
     job = Job.query.get(job_id)
 
-    if not job or job.company_id != (user.company_id if user else None):
+    if not job or job.company_id != user.company_id:
         return jsonify({"error": "Job not found"}), 404
 
+    return _handle_upload(user, job)
+
+
+def _handle_upload(user, job):
+    """Shared upload + pipeline trigger logic."""
     if "file" not in request.files:
         return jsonify({"error": "No file provided"}), 400
 
@@ -38,7 +66,7 @@ def upload_resume(job_id):
     if ext not in allowed:
         return jsonify({"error": f"File type not allowed. Accepted: {', '.join(allowed)}"}), 400
 
-    # Save to local uploads block
+    # Save to local uploads directory
     upload_dir = os.path.join(current_app.root_path, 'uploads')
     os.makedirs(upload_dir, exist_ok=True)
     file_path = os.path.join(upload_dir, file.filename)
@@ -54,18 +82,17 @@ def upload_resume(job_id):
     db.session.add(candidate)
     db.session.commit()
 
-    # Trigger agent pipeline via app.core.orchestrator in background
+    # Trigger agent pipeline in background thread
     from app.core.orchestrator import build_master_orchestrator
     app_instance = current_app._get_current_object()
-    
+
     def run_pipeline_bg(app_obj, candidate_id, path):
         with app_obj.app_context():
             orchestrator_app = build_master_orchestrator()
-            
             initial_state = {
                 "candidate_id": candidate_id,
                 "file_path": path,
-                "company_context": {}, 
+                "company_context": {},
                 "agent_config": {},
                 "parsed_profile": None,
                 "normalized_skills": None,
@@ -83,17 +110,17 @@ def upload_resume(job_id):
     return jsonify({
         "message": "Resume uploaded. Processing will begin shortly.",
         "candidate_id": candidate.id,
+        "job_id": job.id,
     }), 202
 
 
 @resume_bp.route("/candidates/<int:job_id>", methods=["GET"])
-@jwt_required()
 def list_candidates(job_id):
     """List all candidates for a job."""
-    user = User.query.get(int(get_jwt_identity()))
+    user = current_user
     job = Job.query.get(job_id)
 
-    if not job or job.company_id != (user.company_id if user else None):
+    if not job or job.company_id != user.company_id:
         return jsonify({"error": "Job not found"}), 404
 
     candidates = Candidate.query.filter_by(job_id=job.id).order_by(
@@ -104,7 +131,6 @@ def list_candidates(job_id):
 
 
 @resume_bp.route("/candidate/<int:candidate_id>", methods=["GET"])
-@jwt_required()
 def get_candidate(candidate_id):
     """Get a specific candidate's full profile."""
     candidate = Candidate.query.get(candidate_id)

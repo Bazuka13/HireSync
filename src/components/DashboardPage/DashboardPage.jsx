@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
   FileText, Search, Kanban, Sparkles, UserCheck,
@@ -7,9 +7,184 @@ import {
   Gavel, BarChart3, PieChart, Settings2, MessageSquare
 } from "lucide-react";
 
+
+// Safely convert any LLM-returned value to a renderable string.
+// The LLM sometimes returns objects or arrays instead of plain strings.
+const safeStr = (val) => {
+  if (val === null || val === undefined) return '—';
+  if (typeof val === 'string') return val || '—';
+  if (typeof val === 'number' || typeof val === 'boolean') return String(val);
+  if (Array.isArray(val)) return val.map(safeStr).join(', ') || '—';
+  if (typeof val === 'object') {
+    // Try common keys first
+    const v = val.value || val.name || val.description || val.text || val.label;
+    if (v) return safeStr(v);
+    return JSON.stringify(val);
+  }
+  return String(val);
+};
+
+const safeArr = (val) => {
+  if (!val) return [];
+  if (Array.isArray(val)) return val;
+  if (typeof val === 'string') return val.split(',').map(s => s.trim()).filter(Boolean);
+  return [];
+};
+
 const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showNewJobModal, setShowNewJobModal] = useState(false);
+
+  // Jobs state
+  const [jobs, setJobs] = useState([]);
+  const [jobsLoading, setJobsLoading] = useState(true);
+  const [newJobForm, setNewJobForm] = useState({
+    title: '', department: '', description: '', requirements: '', status: 'draft'
+  });
+  const [jobFormError, setJobFormError] = useState('');
+  const [jobFormLoading, setJobFormLoading] = useState(false);
+  
+  // Processing States
+  const [isProcessing, setIsProcessing] = useState(false);
+  const [processingStatus, setProcessingStatus] = useState("INITIALIZING");
+  const [extractedData, setExtractedData] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [uploadError, setUploadError] = useState("");
+  const [jobId, setJobId] = useState(null);
+  
+  const fileInputRef = useRef(null);
+
+  // Fetch jobs from API
+  const fetchJobs = async () => {
+    try {
+      setJobsLoading(true);
+      const res = await fetch('/api/jobs/', { credentials: 'include' });
+      const data = await res.json();
+      if (data.jobs) setJobs(data.jobs);
+    } catch (err) {
+      console.error('Failed to fetch jobs:', err);
+    } finally {
+      setJobsLoading(false);
+    }
+  };
+
+  // Fetch a job ID on mount
+  useEffect(() => {
+    fetchJobs();
+  }, []);
+
+  const handleCreateJob = async (e) => {
+    e.preventDefault();
+    if (!newJobForm.title.trim()) { setJobFormError('Job title is required.'); return; }
+    setJobFormLoading(true);
+    setJobFormError('');
+    try {
+      const res = await fetch('/api/jobs/', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: newJobForm.title,
+          department: newJobForm.department,
+          description: newJobForm.description,
+          requirements: newJobForm.requirements
+            ? newJobForm.requirements.split(',').map(r => r.trim()).filter(Boolean)
+            : [],
+          status: newJobForm.status
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create job');
+      await fetchJobs();
+      setShowNewJobModal(false);
+      setNewJobForm({ title: '', department: '', description: '', requirements: '', status: 'draft' });
+    } catch (err) {
+      setJobFormError(err.message);
+    } finally {
+      setJobFormLoading(false);
+    }
+  };
+
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setSelectedFile(file);
+      setUploadError("");
+    }
+  };
+
+  const pollStatus = async (candidateId) => {
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch(`/api/resume/candidate/${candidateId}`, {
+          credentials: 'include'
+        });
+
+        if (!res.ok) {
+          console.error("Poll failed:", res.status);
+          clearInterval(interval);
+          setIsProcessing(false);
+          return;
+        }
+
+        const data = await res.json();
+        const candidate = data.candidate;
+        const status = candidate?.status;
+
+        setProcessingStatus(status || "PROCESSING");
+
+        const isDone = status === 'COMPLETED' || status === 'NORMALIZING' || status === 'EXTRACTING_DATA';
+        const hasData = candidate?.parsed_data && Object.keys(candidate.parsed_data).length > 0;
+
+        if (isDone && hasData) {
+          clearInterval(interval);
+          setExtractedData(candidate.parsed_data);
+          setIsProcessing(false);
+        } else if (status === 'error' || status === 'FAILED_AT_PARSING') {
+          clearInterval(interval);
+          setUploadError("Processing failed. Please check the file and try again.");
+          setIsProcessing(false);
+        }
+      } catch (err) {
+        console.error("Polling error:", err);
+        clearInterval(interval);
+        setUploadError("Lost connection to server. Please try again.");
+        setIsProcessing(false);
+      }
+    }, 2000);
+  };
+
+  const handleUpload = async () => {
+    if (!selectedFile) {
+      setUploadError("Please select a file first.");
+      return;
+    }
+
+    setIsProcessing(true);
+    setUploadError("");
+    setProcessingStatus("UPLOADING");
+
+    const formData = new FormData();
+    formData.append('file', selectedFile);
+
+    try {
+      const res = await fetch(`/api/resume/upload`, {
+        method: 'POST',
+        credentials: 'include',
+        body: formData
+      });
+      
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Upload failed");
+
+      setProcessingStatus("QUEUED");
+      pollStatus(data.candidate_id);
+    } catch (err) {
+      setUploadError(err.message);
+      setIsProcessing(false);
+    }
+  };
 
   const candidates = [
     { 
@@ -234,7 +409,12 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
               Recent Job Postings
               <span className="px-3 py-1 nm-inset text-accent-secondary rounded text-[10px] font-black uppercase tracking-tighter">Live View</span>
             </h2>
-            <button className="text-accent text-sm font-bold hover:text-accent-light transition-colors">View All</button>
+            <button 
+              onClick={() => setShowNewJobModal(true)}
+              className="nm-button-primary flex items-center gap-2 text-sm"
+            >
+              <span className="text-lg leading-none">+</span> New Job
+            </button>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left">
@@ -248,37 +428,47 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-muted/5">
-                {[
-                  { role: "Senior Product Designer", id: "HS-9021", dept: "Design", apps: 142, match: 92, status: "Active", color: "text-accent" },
-                  { role: "AI/ML Engineer", id: "HS-4432", dept: "Engineering", apps: 56, match: 88, status: "Draft", color: "text-accent-secondary" },
-                  { role: "Cloud Architect", id: "HS-2210", dept: "Infrastructure", apps: 89, match: 81, status: "Closed", color: "text-accent" }
-                ].map((job, i) => (
-                  <tr key={i} className="group hover:bg-background transition-colors cursor-pointer">
-                    <td className="py-6">
-                      <p className="text-base font-bold text-foreground group-hover:text-accent transition-colors">{job.role}</p>
-                      <p className="text-[10px] text-muted font-medium mt-1">ID: {job.id}</p>
-                    </td>
-                    <td className="py-6 text-sm font-medium text-muted">{job.dept}</td>
-                    <td className="py-6 text-sm font-bold text-foreground">{job.apps}</td>
-                    <td className="py-6">
-                      <div className="flex items-center gap-3">
-                        <div className="w-20 h-2 nm-track">
-                          <div className={`h-full ${job.color === 'text-accent' ? 'bg-accent' : 'bg-accent-secondary'}`} style={{ width: `${job.match}%` }}></div>
-                        </div>
-                        <span className={`text-xs font-black ${job.color}`}>{job.match}%</span>
-                      </div>
-                    </td>
-                    <td className="py-6">
-                      <span className={`px-4 py-1.5 nm-inset text-[10px] font-black uppercase tracking-tighter ${
-                        job.status === 'Active' ? 'text-accent' : 
-                        job.status === 'Draft' ? 'text-muted' : 
-                        'text-red-500'
-                      }`}>
-                        {job.status}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
+                {jobsLoading ? (
+                  <tr><td colSpan="5" className="py-12 text-center text-muted text-xs font-bold uppercase tracking-widest">
+                    <Clock className="w-5 h-5 animate-spin inline mr-2 text-accent" />Loading jobs...
+                  </td></tr>
+                ) : jobs.length === 0 ? (
+                  <tr><td colSpan="5" className="py-12 text-center">
+                    <div className="flex flex-col items-center gap-4">
+                      <Kanban className="w-10 h-10 text-muted/30" />
+                      <p className="text-muted text-xs font-bold uppercase tracking-widest">No job postings yet</p>
+                      <button onClick={() => setShowNewJobModal(true)} className="nm-button-primary text-xs px-6 py-3">Create First Job</button>
+                    </div>
+                  </td></tr>
+                ) : (
+                  jobs.slice(0, 5).map((job, i) => {
+                    const statusColor = job.status === 'active' ? 'text-accent' : job.status === 'draft' ? 'text-muted' : 'text-red-400';
+                    const barColor = i % 2 === 0 ? 'bg-accent' : 'bg-accent-secondary';
+                    return (
+                      <tr key={job.id} className="group hover:bg-background transition-colors cursor-pointer">
+                        <td className="py-6">
+                          <p className="text-base font-bold text-foreground group-hover:text-accent transition-colors">{job.title}</p>
+                          <p className="text-[10px] text-muted font-medium mt-1">ID: HS-{job.id}</p>
+                        </td>
+                        <td className="py-6 text-sm font-medium text-muted">{job.department || '—'}</td>
+                        <td className="py-6 text-sm font-bold text-foreground">—</td>
+                        <td className="py-6">
+                          <div className="flex items-center gap-3">
+                            <div className="w-20 h-2 nm-track">
+                              <div className={`h-full ${barColor} opacity-30`} style={{ width: '100%' }}></div>
+                            </div>
+                            <span className="text-xs font-black text-muted">—</span>
+                          </div>
+                        </td>
+                        <td className="py-6">
+                          <span className={`px-4 py-1.5 nm-inset text-[10px] font-black uppercase tracking-tighter ${statusColor}`}>
+                            {job.status}
+                          </span>
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>
@@ -428,7 +618,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="relative w-[480px] nm-card p-10 overflow-hidden"
+            className={`relative nm-card p-10 overflow-hidden transition-all duration-500 ${extractedData ? 'w-[760px] max-h-[90vh] overflow-y-auto' : 'w-[480px]'}`}
           >
             <div className="flex items-center justify-between mb-10">
               <h3 className="font-black text-foreground text-lg uppercase tracking-widest">Quick Ingest</h3>
@@ -439,31 +629,301 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                 <Settings2 className="w-5 h-5 rotate-45" />
               </button>
             </div>
-            <div className="nm-well rounded-[2rem] p-16 flex flex-col items-center justify-center gap-6 hover:shadow-inset-deep transition-all cursor-pointer group border-2 border-dashed border-accent/20">
-              <Upload className="w-16 h-16 text-muted group-hover:text-accent transition-all duration-500 group-hover:-translate-y-2" />
-              <div className="text-center">
-                <p className="text-lg font-bold text-foreground">Drag & drop resumes</p>
-                <p className="text-xs text-muted font-medium mt-2">PDF, DOCX, TXT (Max 50MB)</p>
-              </div>
+            <div 
+              onClick={() => !isProcessing && fileInputRef.current?.click()}
+              className={`nm-well rounded-[2rem] p-16 flex flex-col items-center justify-center gap-6 hover:shadow-inset-deep transition-all cursor-pointer group border-2 border-dashed ${selectedFile ? 'border-accent' : 'border-accent/20'} ${isProcessing ? 'opacity-50 cursor-not-allowed' : ''}`}
+            >
+              <input 
+                type="file" 
+                ref={fileInputRef} 
+                onChange={handleFileChange} 
+                className="hidden" 
+                accept=".pdf,.docx,.txt"
+              />
+              {isProcessing ? (
+                <div className="flex flex-col items-center gap-6">
+                  <div className="w-20 h-20 rounded-full nm-well flex items-center justify-center">
+                    <Clock className="w-10 h-10 text-accent animate-spin" />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-xl font-black text-foreground uppercase tracking-widest animate-pulse">{processingStatus}</p>
+                    <p className="text-xs text-muted font-bold mt-2">Agent Swarm is orchestrating data...</p>
+                  </div>
+                </div>
+              ) : extractedData ? (
+                <div className="w-full space-y-6" onClick={(e) => e.stopPropagation()}>
+                  {/* Header Banner */}
+                  <div className="nm-well rounded-3xl p-6 flex items-center gap-6">
+                    <div className="w-16 h-16 rounded-2xl nm-card flex items-center justify-center flex-shrink-0">
+                      <span className="text-2xl font-black text-accent">
+                        {(extractedData?.personal_information?.name || "?").charAt(0).toUpperCase()}
+                      </span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xl font-black text-foreground truncate">
+                        {safeStr(extractedData?.personal_information?.name)}
+                      </p>
+                      <p className="text-xs text-muted font-bold truncate mt-1">
+                        {safeStr(extractedData?.personal_information?.contact)}
+                      </p>
+                      {extractedData?.personal_information?.location && (
+                        <p className="text-[10px] text-accent-secondary font-black uppercase tracking-widest mt-1">
+                          {safeStr(extractedData.personal_information.location)}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex-shrink-0 nm-inset px-4 py-2 rounded-full">
+                      <span className="text-[10px] font-black text-accent uppercase tracking-widest">✓ Parsed</span>
+                    </div>
+                  </div>
+
+                  {/* Skills */}
+                  {extractedData?.skills && (
+                    <div className="nm-card rounded-3xl p-6">
+                      <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-4 flex items-center gap-2">
+                        <Zap className="w-3 h-3 text-accent" /> Technical Skills
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {safeArr(extractedData.skills?.technical).map((s, i) => (
+                          <span key={i} className="px-3 py-1.5 nm-inset rounded-full text-[10px] font-black text-accent uppercase tracking-wider">{safeStr(s)}</span>
+                        ))}
+                      </div>
+                      {safeArr(extractedData.skills?.soft).length > 0 && (
+                        <>
+                          <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-3 mt-5 flex items-center gap-2">
+                            <UserCheck className="w-3 h-3 text-accent-secondary" /> Soft Skills
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            {safeArr(extractedData.skills.soft).map((s, i) => (
+                              <span key={i} className="px-3 py-1.5 nm-inset rounded-full text-[10px] font-black text-accent-secondary uppercase tracking-wider">{safeStr(s)}</span>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Two column: Experience + Education */}
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Work Experience */}
+                    {(extractedData?.work_experience || []).length > 0 && (
+                      <div className="nm-card rounded-3xl p-6">
+                        <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-5 flex items-center gap-2">
+                          <BarChart3 className="w-3 h-3 text-accent" /> Experience
+                        </p>
+                        <div className="space-y-5">
+                          {safeArr(extractedData.work_experience).slice(0, 3).map((exp, i) => (
+                            <div key={i} className="pl-4 border-l-2 border-accent/20">
+                              <p className="text-xs font-black text-foreground">{safeStr(exp?.role)}</p>
+                              <p className="text-[10px] text-accent font-bold mt-0.5">{safeStr(exp?.company)}</p>
+                              <p className="text-[10px] text-muted mt-0.5">{safeStr(exp?.duration)}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Education */}
+                    {(extractedData?.education || []).length > 0 && (
+                      <div className="nm-card rounded-3xl p-6">
+                        <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-5 flex items-center gap-2">
+                          <Sparkles className="w-3 h-3 text-accent-secondary" /> Education
+                        </p>
+                        <div className="space-y-5">
+                          {safeArr(extractedData.education).slice(0, 3).map((edu, i) => (
+                            <div key={i} className="pl-4 border-l-2 border-accent-secondary/20">
+                              <p className="text-xs font-black text-foreground">{safeStr(edu?.degree)}{edu?.field ? ` in ${safeStr(edu.field)}` : ""}</p>
+                              <p className="text-[10px] text-accent-secondary font-bold mt-0.5">{safeStr(edu?.institution)}</p>
+                              <p className="text-[10px] text-muted mt-0.5">{safeStr(edu?.year)}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Certifications & Projects */}
+                  {((extractedData?.certifications || []).length > 0 || (extractedData?.projects || []).length > 0) && (
+                    <div className="nm-card rounded-3xl p-6">
+                      {(extractedData?.certifications || []).length > 0 && (
+                        <>
+                          <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-3 flex items-center gap-2">
+                            <CheckCircle2 className="w-3 h-3 text-accent" /> Certifications
+                          </p>
+                          <div className="flex flex-wrap gap-2 mb-5">
+                            {safeArr(extractedData.certifications).map((c, i) => (
+                              <span key={i} className="px-3 py-1.5 nm-inset rounded-full text-[10px] font-bold text-foreground">{safeStr(c)}</span>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                      {(extractedData?.projects || []).length > 0 && (
+                        <>
+                          <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-3 flex items-center gap-2">
+                            <TrendingUp className="w-3 h-3 text-accent-secondary" /> Projects
+                          </p>
+                          <div className="space-y-2">
+                            {safeArr(extractedData.projects).slice(0, 3).map((p, i) => (
+                              <p key={i} className="text-[10px] text-muted font-bold pl-3 border-l border-accent/20">{safeStr(p)}</p>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <>
+                  <Upload className={`w-16 h-16 ${selectedFile ? 'text-accent' : 'text-muted'} group-hover:text-accent transition-all duration-500 group-hover:-translate-y-2`} />
+                  <div className="text-center">
+                    <p className="text-lg font-bold text-foreground">
+                      {selectedFile ? selectedFile.name : "Drag & drop resumes"}
+                    </p>
+                    <p className="text-xs text-muted font-medium mt-2">
+                      {selectedFile ? `${(selectedFile.size / 1024).toFixed(1)} KB` : "PDF, DOCX, TXT (Max 50MB)"}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
+            
+            {uploadError && (
+              <div className="mt-6 p-4 nm-inset rounded-2xl bg-red-500/5 border border-red-500/10 text-red-500 text-[10px] font-black uppercase tracking-widest text-center">
+                {uploadError}
+              </div>
+            )}
+
             <div className="mt-12 flex items-center justify-between">
               <div className="flex gap-3">
-                <div className="w-3 h-3 rounded-full nm-well bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]"></div>
-                <div className="w-3 h-3 rounded-full nm-well bg-background"></div>
-                <div className="w-3 h-3 rounded-full nm-well bg-background"></div>
+                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'INITIALIZING' || processingStatus === 'UPLOADING' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
+                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'PARSING' || processingStatus === 'EXTRACTING_DATA' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
+                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'NORMALIZING' || processingStatus === 'COMPLETED' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
               </div>
               <div className="flex gap-4">
                 <button 
-                  onClick={() => setShowUploadModal(false)}
+                  onClick={() => {
+                    setShowUploadModal(false);
+                    setExtractedData(null);
+                    setSelectedFile(null);
+                    setIsProcessing(false);
+                  }}
                   className="px-8 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground"
                 >
-                  Cancel
+                  {extractedData ? "Close" : "Cancel"}
                 </button>
-                <button className="nm-button-primary !px-10 !py-4 !text-sm uppercase tracking-widest font-black">
-                  Parse Now
-                </button>
+                {!extractedData && (
+                  <button 
+                    onClick={handleUpload}
+                    disabled={!selectedFile || isProcessing}
+                    className="nm-button-primary !px-10 !py-4 !text-sm uppercase tracking-widest font-black disabled:opacity-50"
+                  >
+                    {isProcessing ? "Processing..." : "Parse Now"}
+                  </button>
+                )}
               </div>
             </div>
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>
+
+    {/* New Job Posting Modal */}
+    <AnimatePresence>
+      {showNewJobModal && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center">
+          <motion.div
+            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            onClick={() => setShowNewJobModal(false)}
+            className="absolute inset-0 bg-background/60 backdrop-blur-sm"
+          />
+          <motion.div
+            initial={{ opacity: 0, scale: 0.92, y: 24 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.92, y: 24 }}
+            className="relative w-[560px] nm-card p-10 overflow-hidden"
+          >
+            <div className="flex items-center justify-between mb-10">
+              <div>
+                <h3 className="font-black text-foreground text-xl uppercase tracking-widest">New Job Posting</h3>
+                <p className="text-xs text-muted font-bold mt-1">Saved to database · Used by AI agents</p>
+              </div>
+              <button onClick={() => setShowNewJobModal(false)} className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all">
+                <Settings2 className="w-5 h-5 rotate-45" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateJob} className="space-y-5">
+              <div>
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Job Title *</label>
+                <input type="text" placeholder="e.g. Senior Backend Engineer" value={newJobForm.title}
+                  onChange={(e) => setNewJobForm(p => ({ ...p, title: e.target.value }))}
+                  className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Department</label>
+                  <input type="text" placeholder="e.g. Engineering" value={newJobForm.department}
+                    onChange={(e) => setNewJobForm(p => ({ ...p, department: e.target.value }))}
+                    className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Status</label>
+                  <select value={newJobForm.status} onChange={(e) => setNewJobForm(p => ({ ...p, status: e.target.value }))}
+                    className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none appearance-none cursor-pointer"
+                  >
+                    <option value="draft">Draft</option>
+                    <option value="active">Active</option>
+                    <option value="closed">Closed</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Job Description</label>
+                <textarea rows={4} placeholder="Describe the role, responsibilities, and ideal candidate..." value={newJobForm.description}
+                  onChange={(e) => setNewJobForm(p => ({ ...p, description: e.target.value }))}
+                  className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40 resize-none"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">
+                  Required Skills <span className="text-muted/50 normal-case font-medium">(comma-separated)</span>
+                </label>
+                <input type="text" placeholder="e.g. Python, React, PostgreSQL" value={newJobForm.requirements}
+                  onChange={(e) => setNewJobForm(p => ({ ...p, requirements: e.target.value }))}
+                  className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
+                />
+                {newJobForm.requirements && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {newJobForm.requirements.split(',').map(r => r.trim()).filter(Boolean).map((r, i) => (
+                      <span key={i} className="px-3 py-1 nm-inset rounded-full text-[10px] font-black text-accent uppercase tracking-wider">{r}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {jobFormError && (
+                <div className="p-4 nm-inset rounded-2xl bg-red-500/5 border border-red-500/10 text-red-500 text-[10px] font-black uppercase tracking-widest text-center">
+                  {jobFormError}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-4 pt-4">
+                <button type="button" onClick={() => setShowNewJobModal(false)}
+                  className="px-8 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground">
+                  Cancel
+                </button>
+                <button type="submit" disabled={jobFormLoading}
+                  className="nm-button-primary px-10 py-4 text-sm uppercase tracking-widest font-black disabled:opacity-50 flex items-center gap-2">
+                  {jobFormLoading ? <Clock className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                  {jobFormLoading ? 'Saving...' : 'Save Job'}
+                </button>
+              </div>
+            </form>
           </motion.div>
         </div>
       )}

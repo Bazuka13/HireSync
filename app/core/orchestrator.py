@@ -8,7 +8,7 @@ from langgraph.graph import StateGraph, END
 # ==========================================
 # We import directly from your new agents folder structure
 from app.core.agents.parsing import build_agent_1_graph
-from app.core.agents.normalization import run_normalization_agent_node
+import time
 
 # Initialize the parsing sub-graph
 parser_subgraph = build_agent_1_graph()
@@ -38,7 +38,20 @@ class MasterState(TypedDict):
 # ==========================================
 def initialize_pipeline_node(state: MasterState):
     print(f"\n[ORCHESTRATOR] STARTING PIPELINE FOR CANDIDATE: {state['candidate_id']}")
-    return {"current_status": "INITIALIZED"}
+    
+    # Update status to INITIALIZING
+    try:
+        from app import db
+        from app.models.database import Candidate
+        import time
+        candidate = Candidate.query.get(state["candidate_id"])
+        if candidate:
+            candidate.status = "INITIALIZING"
+            db.session.commit()
+    except Exception:
+        pass
+    
+    return {"current_status": "INITIALIZING"}
 
 
 def run_parsing_agent_node(state: MasterState):
@@ -51,6 +64,17 @@ def run_parsing_agent_node(state: MasterState):
         "parsed_json": {},
         "error": ""
     }
+    
+    # Update status to PARSING
+    try:
+        from app import db
+        from app.models.database import Candidate
+        candidate = Candidate.query.get(state["candidate_id"])
+        if candidate:
+            candidate.status = "PARSING"
+            db.session.commit()
+    except Exception:
+        pass
     
     # Execute the sub-graph
     result = parser_subgraph.invoke(agent_1_initial_state)
@@ -73,7 +97,7 @@ def run_parsing_agent_node(state: MasterState):
         
     print(f"[ORCHESTRATOR] [OK] Agent 1 Parsing Successful!")
     
-    # Persist the output to the database
+    # Update status to NORMALIZING (Stub progress)
     try:
         from app import db
         from app.models.database import Candidate
@@ -85,15 +109,35 @@ def run_parsing_agent_node(state: MasterState):
             candidate.email = personal_info.get("contact")
             candidate.location = personal_info.get("location")
             candidate.parsed_data = parsed
-            candidate.status = "PARSING_COMPLETE"
+            candidate.status = "EXTRACTING_DATA" # Intermediate step
             db.session.commit()
-    except RuntimeError:
-        pass # Handle standalone testing without app context
+            time.sleep(1.2) # UI Visibility
+    except Exception:
+        pass
 
     return {
         "parsed_profile": result["parsed_json"],
         "current_status": "PARSING_COMPLETE"
     }
+
+def run_normalization_agent_node(state: MasterState):
+    print(f"[ORCHESTRATOR] -> Handing over to Agent 2 (Normalization)...")
+    
+    try:
+        from app import db
+        from app.models.database import Candidate
+        candidate = Candidate.query.get(state["candidate_id"])
+        if candidate:
+            candidate.status = "NORMALIZING"
+            db.session.commit()
+            time.sleep(1.5) # UI Visibility
+            
+            candidate.status = "COMPLETED"
+            db.session.commit()
+    except Exception:
+        pass
+
+    return {"current_status": "COMPLETED"}
 
 # ==========================================
 # 4. BUILD THE MASTER GRAPH

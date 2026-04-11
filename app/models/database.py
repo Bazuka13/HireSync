@@ -145,5 +145,6 @@ class Candidate(db.Model):
             "bias_report": self.bias_report,
             "status": self.status,
             "skills": self.skills,
+            "parsed_data": self.parsed_data,
             "created_at": self.created_at.isoformat() if self.created_at else None,
         }
