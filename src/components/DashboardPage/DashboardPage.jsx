@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
-import { 
+import {
   FileText, Search, Kanban, Sparkles, UserCheck,
   Bell, Upload, TrendingUp, ArrowRight, Zap,
   ThumbsUp, ThumbsDown, CheckCircle2, Clock,
@@ -47,7 +47,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
   const [jobFormError, setJobFormError] = useState('');
   const [jobFormLoading, setJobFormLoading] = useState(false);
   const jdFileRef = useRef(null);
-  
+
   // Processing States
   const [isProcessing, setIsProcessing] = useState(false);
   const [processingStatus, setProcessingStatus] = useState("INITIALIZING");
@@ -117,13 +117,13 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
             (cData.candidates || []).forEach(c => {
               allCandidates.push({ ...c, jobTitle: job.title });
             });
-          } catch {}
+          } catch { }
         })
       );
 
       // Sort by match_score desc, take top 5 with a real score
       const sorted = allCandidates
-        .filter(c => c.match_score != null && ['shortlisted','screened','rejected'].includes(c.status))
+        .filter(c => c.match_score != null && ['shortlisted', 'screened', 'rejected'].includes(c.status))
         .sort((a, b) => (b.match_score || 0) - (a.match_score || 0))
         .slice(0, 5);
 
@@ -242,24 +242,24 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
   const pollBatchStatus = (candidateIds) => {
     stopPolling();
     let pollCount = 0;
-    const MAX_POLLS = 100; 
+    const MAX_POLLS = 100;
 
     const STATUS_LABELS = {
-      'pending':        'Queued...',
-      'UPLOADING':      'Uploading...',
-      'QUEUED':         'Wait...',
-      'INITIALIZING':   'Waking Agents...',
-      'PARSING':        'Extracting...',
-      'EXTRACTING_DATA':'Structuring...',
-      'NORMALIZING':    'Skills Audit...',
-      'MATCHING':       'AI Matching...',
-      'PROFILING':      'Experience...',
-      'AUDITING':       'Final Audit...',
-      'COMPLETED':      'Success!',
-      'shortlisted':    'Shortlisted ✓',
-      'screened':       'Screened ✓',
-      'rejected':       'Analyzed ✓',
-      'error':          'Failed'
+      'pending': 'Queued...',
+      'UPLOADING': 'Uploading...',
+      'QUEUED': 'Wait...',
+      'INITIALIZING': 'Waking Agents...',
+      'PARSING': 'Extracting...',
+      'EXTRACTING_DATA': 'Structuring...',
+      'NORMALIZING': 'Skills Audit...',
+      'MATCHING': 'AI Matching...',
+      'PROFILING': 'Experience...',
+      'AUDITING': 'Final Audit...',
+      'COMPLETED': 'Success!',
+      'shortlisted': 'Shortlisted ✓',
+      'screened': 'Screened ✓',
+      'rejected': 'Analyzed ✓',
+      'error': 'Failed'
     };
 
     pollIntervalRef.current = setInterval(async () => {
@@ -288,7 +288,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
         // Check if EVERYTHING is terminal or if we should keep polling
         const TERMINAL = ['shortlisted', 'screened', 'rejected', 'COMPLETED', 'error'];
         const allDone = updatedBatch.every(c => TERMINAL.includes(c.status));
-        
+
         // Update the global status for the "Lead" file (the one being polled)
         const lead = updatedBatch[0] || {};
         setProcessingStatus(lead.status);
@@ -357,7 +357,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
           });
           const data = await res.json();
           if (!res.ok) throw new Error(data.error || 'Upload failed');
-          
+
           console.log(`[UPLOAD] Success for ${file.name}: Candidate ID ${data.candidate_id}`);
           queue[i].candidateId = data.candidate_id;
           queue[i].status = 'processing';
@@ -436,7 +436,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
   }, []);
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -454,7 +454,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
           </div>
         </div>
         <div className="flex-grow max-w-md w-full nm-track h-3">
-          <motion.div 
+          <motion.div
             initial={{ width: 0 }}
             animate={{ width: "78%" }}
             className="h-full bg-gradient-to-r from-accent to-accent-secondary"
@@ -478,31 +478,31 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
           </button>
           <div className="relative group">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted w-4 h-4 group-focus-within:text-accent transition-colors" />
-            <input 
-              type="text" 
+            <input
+              type="text"
               className="bg-background nm-inset rounded-full py-3 pl-12 pr-6 text-sm focus:outline-none focus:shadow-inset-deep w-48 lg:w-72 transition-all placeholder:text-muted/50"
             />
           </div>
-          <button 
-              onClick={() => onUpdateContext()}
-              className="flex items-center gap-2 px-5 py-2.5 nm-button text-sm text-foreground bg-background/50 backdrop-blur-sm shadow-nm-card border border-white/40"
-              title="Edit Company Context"
+          <button
+            onClick={() => onUpdateContext()}
+            className="flex items-center gap-2 px-5 py-2.5 nm-button text-sm text-foreground bg-background/50 backdrop-blur-sm shadow-nm-card border border-white/40"
+            title="Edit Company Context"
+          >
+            <Settings2 className="w-4 h-4 text-accent" />
+            <span className="hidden lg:block">Context</span>
+          </button>
+          <div className="relative">
+            <button
+              onClick={() => setShowNotifications(!showNotifications)}
+              className={`w-12 h-12 flex items-center justify-center nm-button rounded-full ${showNotifications ? "shadow-inset text-accent" : "text-muted hover:text-foreground"}`}
             >
-              <Settings2 className="w-4 h-4 text-accent" />
-              <span className="hidden lg:block">Context</span>
+              <Bell className="w-5 h-5" />
+              <span className="absolute top-2 right-2 w-3 h-3 bg-accent-secondary rounded-full border-2 border-background shadow-[0_0_10px_rgba(56,178,172,0.5)]"></span>
             </button>
-            <div className="relative">
-              <button 
-                onClick={() => setShowNotifications(!showNotifications)}
-                className={`w-12 h-12 flex items-center justify-center nm-button rounded-full ${showNotifications ? "shadow-inset text-accent" : "text-muted hover:text-foreground"}`}
-              >
-                <Bell className="w-5 h-5" />
-                <span className="absolute top-2 right-2 w-3 h-3 bg-accent-secondary rounded-full border-2 border-background shadow-[0_0_10px_rgba(56,178,172,0.5)]"></span>
-              </button>
-            
+
             <AnimatePresence>
               {showNotifications && (
-                <motion.div 
+                <motion.div
                   initial={{ opacity: 0, y: 15, scale: 0.95 }}
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 15, scale: 0.95 }}
@@ -536,7 +536,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
 
 
           </div>
-          <button 
+          <button
             onClick={() => setShowUploadModal(true)}
             className="nm-button-primary flex items-center gap-2 group"
           >
@@ -546,29 +546,29 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
         </div>
       </div>
 
-    {/* Stats Grid */}
-    <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-16">
-      {[
-        { label: "Total Resumes Parsed", value: "1,247", trend: "+12%", icon: FileText, color: "text-accent" },
-        { label: "Active Job Postings", value: "8", trend: "Live", icon: Kanban, color: "text-accent-secondary" },
-        { label: "Avg Match Score", value: "78%", trend: "System", icon: Sparkles, color: "text-accent" },
-        { label: "Shortlisted", value: "23", trend: "Today", icon: UserCheck, color: "text-accent-secondary" }
-      ].map((stat, i) => (
-        <div key={i} className="nm-card p-8 relative overflow-hidden group hover:nm-well transition-all">
-          <div className="flex items-center justify-between mb-6">
-            <div className={`w-12 h-12 rounded-xl nm-well flex items-center justify-center ${stat.color} group-hover:nm-card transition-all`}>
-              <stat.icon className="w-6 h-6" />
+      {/* Stats Grid */}
+      <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 mb-16">
+        {[
+          { label: "Total Resumes Parsed", value: "1,247", trend: "+12%", icon: FileText, color: "text-accent" },
+          { label: "Active Job Postings", value: "8", trend: "Live", icon: Kanban, color: "text-accent-secondary" },
+          { label: "Avg Match Score", value: "78%", trend: "System", icon: Sparkles, color: "text-accent" },
+          { label: "Shortlisted", value: "23", trend: "Today", icon: UserCheck, color: "text-accent-secondary" }
+        ].map((stat, i) => (
+          <div key={i} className="nm-card p-8 relative overflow-hidden group hover:nm-well transition-all">
+            <div className="flex items-center justify-between mb-6">
+              <div className={`w-12 h-12 rounded-xl nm-well flex items-center justify-center ${stat.color} group-hover:nm-card transition-all`}>
+                <stat.icon className="w-6 h-6" />
+              </div>
+              <span className={`px-2 py-1 nm-inset text-[10px] font-bold ${stat.color} flex items-center gap-1`}>
+                {stat.trend === "+12%" && <TrendingUp className="w-3 h-3" />}
+                {stat.trend}
+              </span>
             </div>
-            <span className={`px-2 py-1 nm-inset text-[10px] font-bold ${stat.color} flex items-center gap-1`}>
-              {stat.trend === "+12%" && <TrendingUp className="w-3 h-3" />}
-              {stat.trend}
-            </span>
+            <h3 className="text-muted text-[10px] font-black uppercase tracking-widest mb-2">{stat.label}</h3>
+            <p className="text-4xl font-black text-foreground">{stat.value}</p>
           </div>
-          <h3 className="text-muted text-[10px] font-black uppercase tracking-widest mb-2">{stat.label}</h3>
-          <p className="text-4xl font-black text-foreground">{stat.value}</p>
-        </div>
-      ))}
-    </section>
+        ))}
+      </section>
 
       {/* Main Content Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-12 mb-20">
@@ -579,7 +579,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
               Recent Job Postings
               <span className="px-3 py-1 nm-inset text-accent-secondary rounded text-[10px] font-black uppercase tracking-tighter">Live View</span>
             </h2>
-            <button 
+            <button
               onClick={() => setShowNewJobModal(true)}
               className="nm-button-primary flex items-center gap-2 text-sm"
             >
@@ -642,7 +642,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
               </tbody>
             </table>
           </div>
-          
+
           {/* Resume Sources Widget */}
           <div className="mt-16 pt-10 border-t border-muted/10">
             <h3 className="text-base font-bold text-foreground mb-8 flex items-center gap-3">
@@ -730,7 +730,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                         {i < 3 ? (
                           <Star className={`w-4 h-4 ${rankColors[i]} fill-current`} />
                         ) : (
-                          <span className="text-[10px] text-muted font-black">#{i+1}</span>
+                          <span className="text-[10px] text-muted font-black">#{i + 1}</span>
                         )}
                       </div>
                       {/* Avatar */}
@@ -754,10 +754,9 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                           <span className={`font-black ${scoreColor}`}>{score}% Match</span>
                         </p>
                         {cand.status && (
-                          <span className={`text-[8px] font-black uppercase tracking-wider ${
-                            cand.status === 'shortlisted' ? 'text-accent' :
-                            cand.status === 'screened'    ? 'text-yellow-400' : 'text-muted'
-                          }`}>
+                          <span className={`text-[8px] font-black uppercase tracking-wider ${cand.status === 'shortlisted' ? 'text-accent' :
+                            cand.status === 'screened' ? 'text-yellow-400' : 'text-muted'
+                            }`}>
                             {cand.status}
                           </span>
                         )}
@@ -796,495 +795,492 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
 
       </div>
 
-    {/* Bottom Section: Agent Activity */}
-    <section className="nm-card p-10 relative overflow-hidden">
-      <div className="flex items-center justify-between mb-10">
-        <h2 className="text-2xl font-black text-foreground flex items-center gap-4">
-          <div className="w-10 h-10 nm-well flex items-center justify-center rounded-xl">
-            <Zap className="text-accent-secondary w-6 h-6" />
-          </div>
-          Agent Activity Log
-        </h2>
-        <div className="flex items-center gap-3 px-4 py-2 nm-inset">
-          <span className="w-2.5 h-2.5 bg-accent rounded-full animate-pulse shadow-[0_0_10px_rgba(108,99,255,0.5)]"></span>
-          <span className="text-[10px] text-muted font-black uppercase tracking-widest">Auto-sync active</span>
-        </div>
-      </div>
-      <div className="overflow-x-auto">
-        <table className="w-full text-left">
-          <thead>
-            <tr className="text-muted text-[10px] font-black uppercase tracking-widest border-b border-muted/5">
-              <th className="pb-6">Timestamp</th>
-              <th className="pb-6">Agent ID</th>
-              <th className="pb-6">Resume Source</th>
-              <th className="pb-6">Processing Status</th>
-              <th className="pb-6">Latency</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-muted/5">
-            {[
-              { time: "14:22:05", id: "Parser_v4.2", source: "LinkedIn_Ingest_882.pdf", status: "Completed", latency: "1.2s", color: "text-accent" },
-              { time: "14:21:58", id: "Scorer_Beta", source: "Manual_Upload_JD.docx", status: "Processing", latency: "--", color: "text-accent-secondary" }
-            ].map((log, i) => (
-              <tr key={i} className="group hover:bg-background transition-colors">
-                <td className="py-6 text-xs font-mono text-muted">{log.time}</td>
-                <td className="py-6">
-                  <div className="flex items-center gap-3">
-                    <div className={`w-2.5 h-2.5 rounded-full nm-well ${log.status === 'Completed' ? 'bg-accent' : 'bg-accent-secondary'}`}></div>
-                    <span className="text-sm font-bold text-foreground">{log.id}</span>
-                  </div>
-                </td>
-                <td className="py-6 text-sm text-muted">{log.source}</td>
-                <td className="py-6">
-                  <div className={`flex items-center gap-2 ${log.color} text-[10px] font-black uppercase tracking-tighter`}>
-                    {log.status === 'Completed' ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4 animate-spin" />}
-                    {log.status}
-                  </div>
-                </td>
-                <td className="py-6 text-sm font-bold text-foreground">{log.latency}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-
-    {/* ── ENTERPRISE INGEST MODAL ── */}
-    <AnimatePresence>
-      {showUploadModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center">
-          <motion.div 
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => {
-              if (!isProcessing) setShowUploadModal(false);
-            }}
-            className="absolute inset-0 bg-background/60 backdrop-blur-sm"
-          />
-          <motion.div 
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            style={{ zIndex: 100 }}
-            className={`relative nm-card p-10 flex flex-col overflow-hidden transition-all duration-500 shadow-2xl ${extractedData ? 'w-[1100px] max-h-[92vh]' : 'w-[520px]'}`}
-          >
-            <div className="flex items-center justify-between mb-10">
-              <div>
-                <h3 className="font-black text-foreground text-xl uppercase tracking-widest">Enterprise Ingest</h3>
-                <p className="text-[10px] text-accent font-black uppercase tracking-widest mt-1">Multi-Agent Swarm Logic</p>
-              </div>
-              <button 
-                onClick={() => {
-                  if (!isProcessing) setShowUploadModal(false);
-                }}
-                className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all"
-              >
-                <Settings2 className="w-5 h-5 rotate-45" />
-              </button>
+      {/* Bottom Section: Agent Activity */}
+      <section className="nm-card p-10 relative overflow-hidden">
+        <div className="flex items-center justify-between mb-10">
+          <h2 className="text-2xl font-black text-foreground flex items-center gap-4">
+            <div className="w-10 h-10 nm-well flex items-center justify-center rounded-xl">
+              <Zap className="text-accent-secondary w-6 h-6" />
             </div>
+            Agent Activity Log
+          </h2>
+          <div className="flex items-center gap-3 px-4 py-2 nm-inset">
+            <span className="w-2.5 h-2.5 bg-accent rounded-full animate-pulse shadow-[0_0_10px_rgba(108,99,255,0.5)]"></span>
+            <span className="text-[10px] text-muted font-black uppercase tracking-widest">Auto-sync active</span>
+          </div>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="text-muted text-[10px] font-black uppercase tracking-widest border-b border-muted/5">
+                <th className="pb-6">Timestamp</th>
+                <th className="pb-6">Agent ID</th>
+                <th className="pb-6">Resume Source</th>
+                <th className="pb-6">Processing Status</th>
+                <th className="pb-6">Latency</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-muted/5">
+              {[
+                { time: "14:22:05", id: "Parser_v4.2", source: "LinkedIn_Ingest_882.pdf", status: "Completed", latency: "1.2s", color: "text-accent" },
+                { time: "14:21:58", id: "Scorer_Beta", source: "Manual_Upload_JD.docx", status: "Processing", latency: "--", color: "text-accent-secondary" }
+              ].map((log, i) => (
+                <tr key={i} className="group hover:bg-background transition-colors">
+                  <td className="py-6 text-xs font-mono text-muted">{log.time}</td>
+                  <td className="py-6">
+                    <div className="flex items-center gap-3">
+                      <div className={`w-2.5 h-2.5 rounded-full nm-well ${log.status === 'Completed' ? 'bg-accent' : 'bg-accent-secondary'}`}></div>
+                      <span className="text-sm font-bold text-foreground">{log.id}</span>
+                    </div>
+                  </td>
+                  <td className="py-6 text-sm text-muted">{log.source}</td>
+                  <td className="py-6">
+                    <div className={`flex items-center gap-2 ${log.color} text-[10px] font-black uppercase tracking-tighter`}>
+                      {log.status === 'Completed' ? <CheckCircle2 className="w-4 h-4" /> : <Clock className="w-4 h-4 animate-spin" />}
+                      {log.status}
+                    </div>
+                  </td>
+                  <td className="py-6 text-sm font-bold text-foreground">{log.latency}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-            {/* ───── INITIAL DROP ZONE ───── */}
-            {!isProcessing && !extractedData && (
-              <div className="space-y-6">
-                <div
-                  onDragOver={handleDragOver}
-                  onDragLeave={handleDragLeave}
-                  onDrop={handleDrop}
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`nm-well rounded-[2.5rem] p-16 flex flex-col items-center justify-center gap-6 cursor-pointer transition-all border-2 border-dashed ${
-                    isDragging
+      {/* ── ENTERPRISE INGEST MODAL ── */}
+      <AnimatePresence>
+        {showUploadModal && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => {
+                if (!isProcessing) setShowUploadModal(false);
+              }}
+              className="absolute inset-0 bg-background/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.9, y: 20 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.9, y: 20 }}
+              style={{ zIndex: 100 }}
+              className={`relative nm-card p-10 flex flex-col overflow-hidden transition-all duration-500 shadow-2xl ${extractedData ? 'w-[1100px] max-h-[92vh]' : 'w-[520px]'}`}
+            >
+              <div className="flex items-center justify-between mb-10">
+                <div>
+                  <h3 className="font-black text-foreground text-xl uppercase tracking-widest">Enterprise Ingest</h3>
+                  <p className="text-[10px] text-accent font-black uppercase tracking-widest mt-1">Multi-Agent Swarm Logic</p>
+                </div>
+                <button
+                  onClick={() => {
+                    if (!isProcessing) setShowUploadModal(false);
+                  }}
+                  className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all"
+                >
+                  <Settings2 className="w-5 h-5 rotate-45" />
+                </button>
+              </div>
+
+              {/* ───── INITIAL DROP ZONE ───── */}
+              {!isProcessing && !extractedData && (
+                <div className="space-y-6">
+                  <div
+                    onDragOver={handleDragOver}
+                    onDragLeave={handleDragLeave}
+                    onDrop={handleDrop}
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`nm-well rounded-[2.5rem] p-16 flex flex-col items-center justify-center gap-6 cursor-pointer transition-all border-2 border-dashed ${isDragging
                       ? 'border-accent bg-accent/5 scale-[1.01] shadow-inset-deep'
                       : selectedFiles.length > 0 ? 'border-accent/40' : 'border-accent/10 hover:border-accent/30'
-                  }`}
-                >
-                  <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".pdf,.docx,.txt" multiple />
-                  <div className="w-20 h-20 rounded-3xl nm-card flex items-center justify-center">
-                    <Upload className={`w-10 h-10 ${isDragging ? 'text-accent animate-bounce' : 'text-muted'}`} />
-                  </div>
-                  <div className="text-center">
-                    <p className="text-sm font-black text-foreground uppercase tracking-widest">Drop Batch Resumes</p>
-                    <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-wide">Or click to browse — Multi-file support active</p>
-                  </div>
-                </div>
-
-                {selectedFiles.length > 0 && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between px-2">
-                       <p className="text-[10px] font-black text-muted uppercase tracking-widest">{selectedFiles.length} Resumes Ready</p>
-                       <button onClick={() => setSelectedFiles([])} className="text-[10px] font-black text-red-400 uppercase">Clear Batch</button>
+                      }`}
+                  >
+                    <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".pdf,.docx,.txt" multiple />
+                    <div className="w-20 h-20 rounded-3xl nm-card flex items-center justify-center">
+                      <Upload className={`w-10 h-10 ${isDragging ? 'text-accent animate-bounce' : 'text-muted'}`} />
                     </div>
-                    <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
-                      {selectedFiles.map((f, i) => (
-                        <div key={i} className="nm-inset p-3 rounded-2xl flex items-center justify-between">
-                          <div className="flex items-center gap-3">
-                             <FileText className="w-4 h-4 text-accent" />
-                             <span className="text-[11px] font-bold text-foreground truncate max-w-[200px]">{f.name}</span>
+                    <div className="text-center">
+                      <p className="text-sm font-black text-foreground uppercase tracking-widest">Drop Batch Resumes</p>
+                      <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-wide">Or click to browse — Multi-file support active</p>
+                    </div>
+                  </div>
+
+                  {selectedFiles.length > 0 && (
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between px-2">
+                        <p className="text-[10px] font-black text-muted uppercase tracking-widest">{selectedFiles.length} Resumes Ready</p>
+                        <button onClick={() => setSelectedFiles([])} className="text-[10px] font-black text-red-400 uppercase">Clear Batch</button>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
+                        {selectedFiles.map((f, i) => (
+                          <div key={i} className="nm-inset p-3 rounded-2xl flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                              <FileText className="w-4 h-4 text-accent" />
+                              <span className="text-[11px] font-bold text-foreground truncate max-w-[200px]">{f.name}</span>
+                            </div>
+                            <button onClick={() => removeFile(i)} className="text-muted hover:text-red-500"><X className="w-3 h-3" /></button>
                           </div>
-                          <button onClick={() => removeFile(i)} className="text-muted hover:text-red-500"><X className="w-3 h-3" /></button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* ───── BATCH PROCESSING STATE ───── */}
-            {isProcessing && (
-              <div className="space-y-8">
-                <div className="nm-well rounded-[2.5rem] p-12 flex flex-col items-center justify-center gap-6">
-                  <div className="w-16 h-16 rounded-full nm-well flex items-center justify-center">
-                    <Clock className="w-8 h-8 text-accent animate-spin" />
-                  </div>
-                  <div className="text-center">
-                    <p className="text-lg font-black text-foreground uppercase tracking-widest animate-pulse">{statusLabel}</p>
-                    <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-widest">Parallel Analysis in Progress</p>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3 max-h-60 overflow-y-auto px-1">
-                  {uploadQueue.map((item, idx) => (
-                    <div key={idx} className="nm-well p-4 rounded-2xl flex items-center justify-between">
-                      <div className="flex items-center gap-4">
-                        <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
-                          <FileText className="w-5 h-5 text-muted" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-black text-foreground">{item.file.name}</p>
-                          <p className="text-[9px] text-muted font-bold uppercase">{currentBatchResults[idx]?.status || 'In Queue'}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        {['shortlisted','screened','rejected','COMPLETED'].includes(currentBatchResults[idx]?.status) ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <div className="w-1.5 h-1.5 rounded-full bg-accent animate-ping" />}
+                        ))}
                       </div>
                     </div>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* ───── BATCH RESULTS WITH SIDEBAR ───── */}
-            {extractedData && (
-              <div className="flex flex-col md:flex-row gap-10" onClick={e => e.stopPropagation()}>
-                {/* Result Sidebar */}
-                <div className="w-full md:w-72 flex-shrink-0 space-y-4 border-r border-accent/5 pr-6">
-                  <div className="flex items-center justify-between px-2 mb-2">
-                    <p className="text-[10px] font-black text-muted uppercase tracking-widest">Batch Results</p>
-                    <span className="text-[9px] font-black text-accent bg-accent/10 px-2 py-0.5 rounded-full">
-                       {currentBatchResults.length} Total
-                    </span>
-                  </div>
-                  <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
-                    {currentBatchResults.map((c, i) => (
-                      <button 
-                        key={i} 
-                        onClick={() => setSelectedIndex(i)} 
-                        className={`w-full text-left p-4 rounded-2xl transition-all flex items-center gap-4 group ${selectedIndex === i ? 'nm-inset' : 'nm-well hover:nm-card'}`}
-                      >
-                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105 ${selectedIndex === i ? 'nm-card ring-2 ring-accent/20' : 'nm-inset'}`}>
-                           <span className={`text-sm font-black transition-colors ${selectedIndex === i ? 'text-accent' : 'text-muted'}`}>
-                              {c.match_score != null ? Math.round(c.match_score) : '—'}
-                           </span>
-                        </div>
-                        <div className="min-w-0">
-                          <p className={`text-xs font-black truncate mb-1 ${selectedIndex === i ? 'text-accent' : 'text-foreground'}`}>{c.name || 'Processing...'}</p>
-                          <p className={`text-[8px] font-bold uppercase tracking-widest ${
-                            c.status === 'shortlisted' ? 'text-emerald-500' :
-                            c.status === 'error' ? 'text-red-400' : 'text-muted-secondary'
-                          }`}>{c.status}</p>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Main Content Area */}
-                <div className="flex-1 space-y-8 min-w-0">
-                  {/* Candidate Identity */}
-                  <div className="nm-well rounded-3xl p-8 flex items-center gap-8 group">
-                    <div className="w-20 h-20 rounded-[1.5rem] nm-card flex items-center justify-center flex-shrink-0 transition-all group-hover:shadow-extruded">
-                      <span className="text-3xl font-black text-accent uppercase">
-                         {(extractedData?.personal_information?.name || "?").charAt(0)}
-                      </span>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-3 mb-2">
-                        <h2 className="text-2xl font-black text-foreground truncate">{safeStr(extractedData?.personal_information?.name)}</h2>
-                        <span className="px-3 py-1 nm-inset rounded-full text-[9px] font-black text-emerald-500 uppercase tracking-widest">Verified Authenticity</span>
-                      </div>
-                      <p className="text-sm text-muted font-bold flex items-center gap-2">
-                         <MessageSquare className="w-3.5 h-3.5" /> {safeStr(extractedData?.personal_information?.contact)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                    {/* Agent 3: Match Intelligence */}
-                    {matchAnalysis && (
-                      <div className="nm-card rounded-3xl p-8 border-2 border-accent/10 relative overflow-hidden group">
-                        <div className="flex items-center justify-between mb-8">
-                          <p className="text-[10px] font-black text-muted uppercase tracking-widest flex items-center gap-2">
-                            <Sparkles className="w-4 h-4 text-accent" /> AI Scrutiny
-                          </p>
-                          <div className="nm-inset px-4 py-2 rounded-2xl flex flex-col items-center">
-                            <span className="text-xl font-black text-accent">{matchAnalysis.match_percentage}%</span>
-                            <span className="text-[7px] font-black text-muted uppercase">Score</span>
-                          </div>
-                        </div>
-                        <p className="text-[13px] text-foreground font-medium leading-relaxed italic mb-8 border-l-2 border-accent/20 pl-4">
-                           "{matchAnalysis.summary}"
-                        </p>
-                        <div className="space-y-4">
-                           <div className="nm-well p-4 rounded-2xl">
-                              <p className="text-[8px] font-black text-emerald-500 uppercase tracking-widest mb-3">Key Strengths</p>
-                              <div className="flex flex-wrap gap-2">
-                                 {safeArr(matchAnalysis.strengths).map((s, i) => (
-                                   <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-emerald-600">{s}</span>
-                                 ))}
-                              </div>
-                           </div>
-                           <div className="nm-well p-4 rounded-2xl">
-                              <p className="text-[8px] font-black text-red-400 uppercase tracking-widest mb-3">Skill Gaps</p>
-                              <div className="flex flex-wrap gap-2">
-                                 {safeArr(matchAnalysis.missing_skills || matchAnalysis.gaps).map((s, i) => (
-                                   <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-red-400">{s}</span>
-                                 ))}
-                              </div>
-                           </div>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Agent 4 & 5: Audit reports */}
-                    <div className="space-y-8">
-                       {experienceAnalysis && (
-                         <div className="nm-well rounded-3xl p-8 relative overflow-hidden">
-                            <div className="flex items-center gap-4 mb-6">
-                               <div className="w-12 h-12 nm-card rounded-2xl flex items-center justify-center">
-                                  <BarChart3 className="w-6 h-6 text-accent-secondary" />
-                               </div>
-                               <div>
-                                  <p className="text-[9px] font-black text-muted uppercase tracking-widest">Experience Audit</p>
-                                  <p className="text-xl font-black text-accent-secondary">{experienceAnalysis.adjusted_seniority}</p>
-                               </div>
-                            </div>
-                            <div className="flex items-center justify-between p-4 nm-inset rounded-2xl mb-6">
-                               <p className="text-[10px] font-black text-muted uppercase">Calculated Tenure</p>
-                               <p className="text-lg font-black text-foreground">{experienceAnalysis.total_experience_years || '—'} Years</p>
-                            </div>
-                            <p className="text-xs text-muted-secondary font-medium leading-relaxed italic">"{experienceAnalysis.justification}"</p>
-                         </div>
-                       )}
-
-                       {fraudAnalysis && (
-                         <div className={`nm-well rounded-3xl p-8 border-2 transition-colors ${
-                           fraudAnalysis.risk_level === 'High' ? 'border-red-500/20' : 'border-emerald-500/20'
-                         }`}>
-                            <div className="flex items-center gap-4 mb-4">
-                               <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
-                                  <ShieldAlert className={`w-5 h-5 ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`} />
-                               </div>
-                               <div>
-                                  <p className="text-[9px] font-black text-muted uppercase tracking-widest">Integrity Audit</p>
-                                  <p className={`text-sm font-black ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`}>
-                                     {fraudAnalysis.risk_level} Risk Detection
-                                  </p>
-                               </div>
-                            </div>
-                            <p className="text-[11px] text-muted-secondary font-bold">{fraudAnalysis.summary || 'Profile authenticity verified via cross-referencing algorithms.'}</p>
-                         </div>
-                       )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* ───── FOOTER ───── */}
-            <div className="mt-12 flex items-center justify-between relative z-10 border-t border-accent/5 pt-10">
-              <div className="flex gap-4">
-                <div className={`flex items-center gap-2 px-4 py-2 nm-inset rounded-full transition-all ${isProcessing ? 'opacity-100' : 'opacity-0'}`}>
-                  <div className="w-2 h-2 rounded-full bg-accent animate-pulse shadow-[0_0_8px_rgba(108,99,255,0.6)]" />
-                  <span className="text-[9px] font-black text-accent uppercase tracking-widest">Collective Intelligence Active</span>
-                </div>
-              </div>
-              <div className="flex gap-4 pointer-events-auto">
-                <button 
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    console.log("[UI] Cancel Ingest clicked");
-                    setShowUploadModal(false);
-                    setExtractedData(null);
-                    setSelectedIndex(0);
-                    setSelectedFiles([]);
-                    setUploadQueue([]);
-                    setCurrentBatchResults([]);
-                    setIsProcessing(false);
-                    stopPolling();
-                  }}
-                  className="px-10 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground transition-all z-20"
-                >
-                  {extractedData ? "Close Session" : "Cancel Ingest"}
-                </button>
-                {!extractedData && (
-                  <button 
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleUpload();
-                    }}
-                    className="nm-button-primary !px-12 !py-4 !text-sm uppercase tracking-widest font-black shadow-extruded-hover z-20"
-                  >
-                    {isProcessing ? "Processing..." : "Engage AI Agents"}
-                  </button>
-                )}
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
-
-    {/* New Job Posting Modal */}
-    <AnimatePresence>
-      {showNewJobModal && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center">
-          <motion.div
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-            onClick={() => setShowNewJobModal(false)}
-            className="absolute inset-0 bg-background/60 backdrop-blur-sm"
-          />
-          <motion.div
-            initial={{ opacity: 0, scale: 0.92, y: 24 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.92, y: 24 }}
-            className="relative w-[560px] nm-card p-10 overflow-hidden"
-          >
-            <div className="flex items-center justify-between mb-10">
-              <div>
-                <h3 className="font-black text-foreground text-xl uppercase tracking-widest">New Job Posting</h3>
-                <p className="text-xs text-muted font-bold mt-1">Saved to database · Used by AI agents</p>
-              </div>
-              <button onClick={() => setShowNewJobModal(false)} className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all">
-                <Settings2 className="w-5 h-5 rotate-45" />
-              </button>
-            </div>
-
-            <form onSubmit={handleCreateJob} className="space-y-5">
-              <div>
-                <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Job Title *</label>
-                <input type="text" placeholder="e.g. Senior Backend Engineer" value={newJobForm.title}
-                  onChange={(e) => setNewJobForm(p => ({ ...p, title: e.target.value }))}
-                  className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Department</label>
-                  <input type="text" placeholder="e.g. Engineering" value={newJobForm.department}
-                    onChange={(e) => setNewJobForm(p => ({ ...p, department: e.target.value }))}
-                    className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
-                  />
-                </div>
-                <div>
-                  <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Status</label>
-                  <select value={newJobForm.status} onChange={(e) => setNewJobForm(p => ({ ...p, status: e.target.value }))}
-                    className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none appearance-none cursor-pointer"
-                  >
-                    <option value="draft">Draft</option>
-                    <option value="active">Active</option>
-                    <option value="closed">Closed</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Job Description</label>
-                <textarea rows={4} placeholder="Describe the role, responsibilities, and ideal candidate..." value={newJobForm.description}
-                  onChange={(e) => setNewJobForm(p => ({ ...p, description: e.target.value }))}
-                  className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40 resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">
-                  Required Skills <span className="text-muted/50 normal-case font-medium">(comma-separated)</span>
-                </label>
-                <input type="text" placeholder="e.g. Python, React, PostgreSQL" value={newJobForm.requirements}
-                  onChange={(e) => setNewJobForm(p => ({ ...p, requirements: e.target.value }))}
-                  className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
-                />
-                {newJobForm.requirements && (
-                  <div className="flex flex-wrap gap-2 mt-3">
-                    {newJobForm.requirements.split(',').map(r => r.trim()).filter(Boolean).map((r, i) => (
-                      <span key={i} className="px-3 py-1 nm-inset rounded-full text-[10px] font-black text-accent uppercase tracking-wider">{r}</span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* JD Document Upload */}
-              <div>
-                <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">
-                  JD Document <span className="text-muted/50 normal-case font-medium">(PDF or DOCX — optional)</span>
-                </label>
-                <input
-                  ref={jdFileRef}
-                  type="file"
-                  accept=".pdf,.docx"
-                  className="hidden"
-                  onChange={(e) => setJdFile(e.target.files[0] || null)}
-                />
-                {!jdFile ? (
-                  <button
-                    type="button"
-                    onClick={() => jdFileRef.current?.click()}
-                    className="w-full nm-inset rounded-2xl py-5 px-6 flex items-center justify-center gap-3 text-sm text-muted hover:text-accent transition-all group cursor-pointer"
-                  >
-                    <Upload className="w-4 h-4 group-hover:scale-110 transition-transform" />
-                    <span className="font-bold">Click to upload JD file</span>
-                  </button>
-                ) : (
-                  <div className="w-full nm-inset rounded-2xl py-4 px-6 flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                      <FileText className="w-4 h-4 text-accent flex-shrink-0" />
-                      <span className="text-sm font-bold text-foreground truncate max-w-[280px]">{jdFile.name}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => { setJdFile(null); if (jdFileRef.current) jdFileRef.current.value = ''; }}
-                      className="text-[10px] font-black text-muted hover:text-red-400 uppercase tracking-widest transition-colors flex-shrink-0"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {jobFormError && (
-                <div className="p-4 nm-inset rounded-2xl bg-red-500/5 border border-red-500/10 text-red-500 text-[10px] font-black uppercase tracking-widest text-center">
-                  {jobFormError}
+                  )}
                 </div>
               )}
 
-              <div className="flex justify-end gap-4 pt-4">
-                <button type="button" onClick={() => setShowNewJobModal(false)}
-                  className="px-8 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground">
-                  Cancel
-                </button>
-                <button type="submit" disabled={jobFormLoading}
-                  className="nm-button-primary px-10 py-4 text-sm uppercase tracking-widest font-black disabled:opacity-50 flex items-center gap-2">
-                  {jobFormLoading ? <Clock className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-                  {jobFormLoading ? 'Saving...' : 'Save Job'}
+              {/* ───── BATCH PROCESSING STATE ───── */}
+              {isProcessing && (
+                <div className="space-y-8">
+                  <div className="nm-well rounded-[2.5rem] p-12 flex flex-col items-center justify-center gap-6">
+                    <div className="w-16 h-16 rounded-full nm-well flex items-center justify-center">
+                      <Clock className="w-8 h-8 text-accent animate-spin" />
+                    </div>
+                    <div className="text-center">
+                      <p className="text-lg font-black text-foreground uppercase tracking-widest animate-pulse">{statusLabel}</p>
+                      <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-widest">Parallel Analysis in Progress</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 max-h-60 overflow-y-auto px-1">
+                    {uploadQueue.map((item, idx) => (
+                      <div key={idx} className="nm-well p-4 rounded-2xl flex items-center justify-between">
+                        <div className="flex items-center gap-4">
+                          <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
+                            <FileText className="w-5 h-5 text-muted" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-black text-foreground">{item.file.name}</p>
+                            <p className="text-[9px] text-muted font-bold uppercase">{currentBatchResults[idx]?.status || 'In Queue'}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          {['shortlisted', 'screened', 'rejected', 'COMPLETED'].includes(currentBatchResults[idx]?.status) ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <div className="w-1.5 h-1.5 rounded-full bg-accent animate-ping" />}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* ───── BATCH RESULTS WITH SIDEBAR ───── */}
+              {extractedData && (
+                <div className="flex flex-col md:flex-row gap-10" onClick={e => e.stopPropagation()}>
+                  {/* Result Sidebar */}
+                  <div className="w-full md:w-72 flex-shrink-0 space-y-4 border-r border-accent/5 pr-6">
+                    <div className="flex items-center justify-between px-2 mb-2">
+                      <p className="text-[10px] font-black text-muted uppercase tracking-widest">Batch Results</p>
+                      <span className="text-[9px] font-black text-accent bg-accent/10 px-2 py-0.5 rounded-full">
+                        {currentBatchResults.length} Total
+                      </span>
+                    </div>
+                    <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
+                      {currentBatchResults.map((c, i) => (
+                        <button
+                          key={i}
+                          onClick={() => setSelectedIndex(i)}
+                          className={`w-full text-left p-4 rounded-2xl transition-all flex items-center gap-4 group ${selectedIndex === i ? 'nm-inset' : 'nm-well hover:nm-card'}`}
+                        >
+                          <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105 ${selectedIndex === i ? 'nm-card ring-2 ring-accent/20' : 'nm-inset'}`}>
+                            <span className={`text-sm font-black transition-colors ${selectedIndex === i ? 'text-accent' : 'text-muted'}`}>
+                              {c.match_score != null ? Math.round(c.match_score) : '—'}
+                            </span>
+                          </div>
+                          <div className="min-w-0">
+                            <p className={`text-xs font-black truncate mb-1 ${selectedIndex === i ? 'text-accent' : 'text-foreground'}`}>{c.name || 'Processing...'}</p>
+                            <p className={`text-[8px] font-bold uppercase tracking-widest ${c.status === 'shortlisted' ? 'text-emerald-500' :
+                              c.status === 'error' ? 'text-red-400' : 'text-muted-secondary'
+                              }`}>{c.status}</p>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Main Content Area */}
+                  <div className="flex-1 space-y-8 min-w-0">
+                    {/* Candidate Identity */}
+                    <div className="nm-well rounded-3xl p-8 flex items-center gap-8 group">
+                      <div className="w-20 h-20 rounded-[1.5rem] nm-card flex items-center justify-center flex-shrink-0 transition-all group-hover:shadow-extruded">
+                        <span className="text-3xl font-black text-accent uppercase">
+                          {(extractedData?.personal_information?.name || "?").charAt(0)}
+                        </span>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-3 mb-2">
+                          <h2 className="text-2xl font-black text-foreground truncate">{safeStr(extractedData?.personal_information?.name)}</h2>
+                          <span className="px-3 py-1 nm-inset rounded-full text-[9px] font-black text-emerald-500 uppercase tracking-widest">Verified Authenticity</span>
+                        </div>
+                        <p className="text-sm text-muted font-bold flex items-center gap-2">
+                          <MessageSquare className="w-3.5 h-3.5" /> {safeStr(extractedData?.personal_information?.contact)}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                      {/* Agent 3: Match Intelligence */}
+                      {matchAnalysis && (
+                        <div className="nm-card rounded-3xl p-8 border-2 border-accent/10 relative overflow-hidden group">
+                          <div className="flex items-center justify-between mb-8">
+                            <p className="text-[10px] font-black text-muted uppercase tracking-widest flex items-center gap-2">
+                              <Sparkles className="w-4 h-4 text-accent" /> AI Scrutiny
+                            </p>
+                            <div className="nm-inset px-4 py-2 rounded-2xl flex flex-col items-center">
+                              <span className="text-xl font-black text-accent">{matchAnalysis.match_percentage}%</span>
+                              <span className="text-[7px] font-black text-muted uppercase">Score</span>
+                            </div>
+                          </div>
+                          <p className="text-[13px] text-foreground font-medium leading-relaxed italic mb-8 border-l-2 border-accent/20 pl-4">
+                            "{matchAnalysis.summary}"
+                          </p>
+                          <div className="space-y-4">
+                            <div className="nm-well p-4 rounded-2xl">
+                              <p className="text-[8px] font-black text-emerald-500 uppercase tracking-widest mb-3">Key Strengths</p>
+                              <div className="flex flex-wrap gap-2">
+                                {safeArr(matchAnalysis.strengths).map((s, i) => (
+                                  <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-emerald-600">{s}</span>
+                                ))}
+                              </div>
+                            </div>
+                            <div className="nm-well p-4 rounded-2xl">
+                              <p className="text-[8px] font-black text-red-400 uppercase tracking-widest mb-3">Skill Gaps</p>
+                              <div className="flex flex-wrap gap-2">
+                                {safeArr(matchAnalysis.missing_skills || matchAnalysis.gaps).map((s, i) => (
+                                  <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-red-400">{s}</span>
+                                ))}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Agent 4 & 5: Audit reports */}
+                      <div className="space-y-8">
+                        {experienceAnalysis && (
+                          <div className="nm-well rounded-3xl p-8 relative overflow-hidden">
+                            <div className="flex items-center gap-4 mb-6">
+                              <div className="w-12 h-12 nm-card rounded-2xl flex items-center justify-center">
+                                <BarChart3 className="w-6 h-6 text-accent-secondary" />
+                              </div>
+                              <div>
+                                <p className="text-[9px] font-black text-muted uppercase tracking-widest">Experience Audit</p>
+                                <p className="text-xl font-black text-accent-secondary">{experienceAnalysis.adjusted_seniority}</p>
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-between p-4 nm-inset rounded-2xl mb-6">
+                              <p className="text-[10px] font-black text-muted uppercase">Calculated Tenure</p>
+                              <p className="text-lg font-black text-foreground">{experienceAnalysis.total_experience_years || '—'} Years</p>
+                            </div>
+                            <p className="text-xs text-muted-secondary font-medium leading-relaxed italic">"{experienceAnalysis.justification}"</p>
+                          </div>
+                        )}
+
+                        {fraudAnalysis && (
+                          <div className={`nm-well rounded-3xl p-8 border-2 transition-colors ${fraudAnalysis.risk_level === 'High' ? 'border-red-500/20' : 'border-emerald-500/20'
+                            }`}>
+                            <div className="flex items-center gap-4 mb-4">
+                              <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
+                                <ShieldAlert className={`w-5 h-5 ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`} />
+                              </div>
+                              <div>
+                                <p className="text-[9px] font-black text-muted uppercase tracking-widest">Integrity Audit</p>
+                                <p className={`text-sm font-black ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`}>
+                                  {fraudAnalysis.risk_level} Risk Detection
+                                </p>
+                              </div>
+                            </div>
+                            <p className="text-[11px] text-muted-secondary font-bold">{fraudAnalysis.summary || 'Profile authenticity verified via cross-referencing algorithms.'}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* ───── FOOTER ───── */}
+              <div className="mt-12 flex items-center justify-between relative z-10 border-t border-accent/5 pt-10">
+                <div className="flex gap-4">
+                  <div className={`flex items-center gap-2 px-4 py-2 nm-inset rounded-full transition-all ${isProcessing ? 'opacity-100' : 'opacity-0'}`}>
+                    <div className="w-2 h-2 rounded-full bg-accent animate-pulse shadow-[0_0_8px_rgba(108,99,255,0.6)]" />
+                    <span className="text-[9px] font-black text-accent uppercase tracking-widest">Collective Intelligence Active</span>
+                  </div>
+                </div>
+                <div className="flex gap-4 pointer-events-auto">
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      console.log("[UI] Cancel Ingest clicked");
+                      setShowUploadModal(false);
+                      setExtractedData(null);
+                      setSelectedIndex(0);
+                      setSelectedFiles([]);
+                      setUploadQueue([]);
+                      setCurrentBatchResults([]);
+                      setIsProcessing(false);
+                      stopPolling();
+                    }}
+                    className="px-10 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground transition-all z-20"
+                  >
+                    {extractedData ? "Close Session" : "Cancel Ingest"}
+                  </button>
+                  {!extractedData && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleUpload();
+                      }}
+                      className="nm-button-primary !px-12 !py-4 !text-sm uppercase tracking-widest font-black shadow-extruded-hover z-20"
+                    >
+                      {isProcessing ? "Processing..." : "Engage AI Agents"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* New Job Posting Modal */}
+      <AnimatePresence>
+        {showNewJobModal && (
+          <div className="fixed inset-0 z-[60] flex items-center justify-center">
+            <motion.div
+              initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+              onClick={() => setShowNewJobModal(false)}
+              className="absolute inset-0 bg-background/60 backdrop-blur-sm"
+            />
+            <motion.div
+              initial={{ opacity: 0, scale: 0.92, y: 24 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.92, y: 24 }}
+              className="relative w-[560px] nm-card p-10 overflow-hidden"
+            >
+              <div className="flex items-center justify-between mb-10">
+                <div>
+                  <h3 className="font-black text-foreground text-xl uppercase tracking-widest">New Job Posting</h3>
+                  <p className="text-xs text-muted font-bold mt-1">Saved to database · Used by AI agents</p>
+                </div>
+                <button onClick={() => setShowNewJobModal(false)} className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all">
+                  <Settings2 className="w-5 h-5 rotate-45" />
                 </button>
               </div>
-            </form>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
-  </motion.div>
+
+              <form onSubmit={handleCreateJob} className="space-y-5">
+                <div>
+                  <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Job Title *</label>
+                  <input type="text" placeholder="e.g. Senior Backend Engineer" value={newJobForm.title}
+                    onChange={(e) => setNewJobForm(p => ({ ...p, title: e.target.value }))}
+                    className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Department</label>
+                    <input type="text" placeholder="e.g. Engineering" value={newJobForm.department}
+                      onChange={(e) => setNewJobForm(p => ({ ...p, department: e.target.value }))}
+                      className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Status</label>
+                    <select value={newJobForm.status} onChange={(e) => setNewJobForm(p => ({ ...p, status: e.target.value }))}
+                      className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none appearance-none cursor-pointer"
+                    >
+                      <option value="draft">Draft</option>
+                      <option value="active">Active</option>
+                      <option value="closed">Closed</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Job Description</label>
+                  <textarea rows={4} placeholder="Describe the role, responsibilities, and ideal candidate..." value={newJobForm.description}
+                    onChange={(e) => setNewJobForm(p => ({ ...p, description: e.target.value }))}
+                    className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40 resize-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">
+                    Required Skills <span className="text-muted/50 normal-case font-medium">(comma-separated)</span>
+                  </label>
+                  <input type="text" placeholder="e.g. Python, React, PostgreSQL" value={newJobForm.requirements}
+                    onChange={(e) => setNewJobForm(p => ({ ...p, requirements: e.target.value }))}
+                    className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
+                  />
+                  {newJobForm.requirements && (
+                    <div className="flex flex-wrap gap-2 mt-3">
+                      {newJobForm.requirements.split(',').map(r => r.trim()).filter(Boolean).map((r, i) => (
+                        <span key={i} className="px-3 py-1 nm-inset rounded-full text-[10px] font-black text-accent uppercase tracking-wider">{r}</span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* JD Document Upload */}
+                <div>
+                  <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">
+                    JD Document <span className="text-muted/50 normal-case font-medium">(PDF or DOCX — optional)</span>
+                  </label>
+                  <input
+                    ref={jdFileRef}
+                    type="file"
+                    accept=".pdf,.docx"
+                    className="hidden"
+                    onChange={(e) => setJdFile(e.target.files[0] || null)}
+                  />
+                  {!jdFile ? (
+                    <button
+                      type="button"
+                      onClick={() => jdFileRef.current?.click()}
+                      className="w-full nm-inset rounded-2xl py-5 px-6 flex items-center justify-center gap-3 text-sm text-muted hover:text-accent transition-all group cursor-pointer"
+                    >
+                      <Upload className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                      <span className="font-bold">Click to upload JD file</span>
+                    </button>
+                  ) : (
+                    <div className="w-full nm-inset rounded-2xl py-4 px-6 flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <FileText className="w-4 h-4 text-accent flex-shrink-0" />
+                        <span className="text-sm font-bold text-foreground truncate max-w-[280px]">{jdFile.name}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => { setJdFile(null); if (jdFileRef.current) jdFileRef.current.value = ''; }}
+                        className="text-[10px] font-black text-muted hover:text-red-400 uppercase tracking-widest transition-colors flex-shrink-0"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {jobFormError && (
+                  <div className="p-4 nm-inset rounded-2xl bg-red-500/5 border border-red-500/10 text-red-500 text-[10px] font-black uppercase tracking-widest text-center">
+                    {jobFormError}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-4 pt-4">
+                  <button type="button" onClick={() => setShowNewJobModal(false)}
+                    className="px-8 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground">
+                    Cancel
+                  </button>
+                  <button type="submit" disabled={jobFormLoading}
+                    className="nm-button-primary px-10 py-4 text-sm uppercase tracking-widest font-black disabled:opacity-50 flex items-center gap-2">
+                    {jobFormLoading ? <Clock className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
+                    {jobFormLoading ? 'Saving...' : 'Save Job'}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+    </motion.div>
   );
 };
 
