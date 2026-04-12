@@ -1,383 +1,513 @@
-import { useState } from "react";
-import { motion } from "motion/react";
-import { 
-  FileText, Sparkles, Zap, Check, RotateCcw, 
-  Layers, BarChart3, ShieldAlert, Scale, 
-  Lock, Clock 
+import { useState, useEffect } from "react";
+import { motion, AnimatePresence } from "motion/react";
+import {
+  Key, Copy, Check, Trash2, Plus, Zap, Shield,
+  FileText, Layers, Sparkles, Code2, Clock,
+  ChevronRight, ExternalLink, AlertCircle, Eye, EyeOff
 } from "lucide-react";
 
-const AgentConfigurationPage = () => {
-  const [agents, setAgents] = useState([
-    {
-      id: 1,
-      icon: FileText,
-      name: "Parsing Agent",
-      description: "Extracts structured entity arrays from messy PDF/DOCX resumes with 99.4% accuracy",
-      active: true,
-      model: "Balanced",
-      mode: "Deep Analysis",
-      threshold: 85,
-      helperText: "Sensitivity to non-standard resume formats. Higher = more conservative parsing.",
-      avgTime: "0.8s",
-      plan: "STARTER",
-      status: "Active",
-      statusColor: "bg-accent",
-      iconColor: "#6366f1"
-    },
-    {
-      id: 2,
-      icon: Layers,
-      name: "Normalization Agent",
-      description: "Maps jagged skill descriptions to a unified global taxonomy (e.g. 'Frontend' ΓåÆ 'React/Vue')",
-      active: true,
-      model: "Precision",
-      mode: "Deep Analysis",
-      threshold: 92,
-      helperText: "Aggressiveness of skill merging. Higher = stricter taxonomy alignment.",
-      avgTime: "1.2s",
-      plan: "GROWTH",
-      status: "Active",
-      statusColor: "bg-accent",
-      iconColor: "#ec4899"
-    },
-    {
-      id: 3,
-      icon: Sparkles,
-      name: "Semantic Matcher",
-      description: "Neural vector matching between candidate profiles and job requirements",
-      active: true,
-      model: "Precision",
-      mode: "Deep Analysis",
-      threshold: 75,
-      helperText: "Minimum match score to include in dashboard. Higher = fewer, higher-quality results.",
-      avgTime: "2.5s",
-      plan: "ENTERPRISE",
-      status: "Active (Locked)",
-      statusColor: "bg-green-500",
-      iconColor: "#eab308",
-      locked: true,
-      forceActive: true
-    },
-    {
-      id: 4,
-      icon: ShieldAlert,
-      name: "Fraud Detection",
-      description: "Scans for skill inflation, keyword stuffing, and AI-generated resume patterns",
-      active: false,
-      model: "Fast",
-      mode: "Speed",
-      threshold: 60,
-      helperText: "Flagging threshold for suspicious patterns. Higher = more aggressive flagging.",
-      avgTime: "0.5s",
-      plan: "ENTERPRISE",
-      status: "Pro Only",
-      statusColor: "bg-muted",
-      iconColor: "#ef4444",
-      note: "Requires Enterprise Authentication"
-    },
-    {
-      id: 5,
-      icon: Scale,
-      name: "Bias Detection Agent",
-      description: "Fairness audit on every match ΓÇö removes demographic signals, generates compliance reports",
-      active: true,
-      model: "Precision",
-      mode: "Deep Analysis",
-      threshold: 90,
-      helperText: "Sensitivity of bias flagging. Higher = more flags generated for review. Recommended: 85%+ for legal compliance.",
-      avgTime: "1.8s",
-      plan: "ENTERPRISE",
-      status: "Active (Locked)",
-      statusColor: "bg-green-500",
-      iconColor: "#a855f7",
-      locked: true,
-      forceActive: true
+const APIPage = ({ currentUser }) => {
+  const [keys, setKeys] = useState([]);
+  const [generating, setGenerating] = useState(false);
+  const [newKeyName, setNewKeyName] = useState("Production Key");
+  const [newKeyValue, setNewKeyValue] = useState(null); // shown once
+  const [copied, setCopied] = useState(false);
+  const [revoking, setRevoking] = useState(null);
+  const [activeTab, setActiveTab] = useState("keys"); // keys | docs | quickstart
+  const [error, setError] = useState("");
+
+  // ── Fetch existing keys ──
+  const fetchKeys = async () => {
+    try {
+      const res = await fetch("/api/keys/", { credentials: "include" });
+      if (!res.ok) return;
+      const data = await res.json();
+      setKeys(data.keys || []);
+    } catch (e) {
+      console.error("Failed to load keys:", e);
     }
-  ]);
-
-  const toggleAgent = (id) => {
-    setAgents(prev => prev.map(agent => 
-      agent.id === id && !agent.forceActive && !agent.locked ? { ...agent, active: !agent.active } : agent
-    ));
   };
 
-  const updateThreshold = (id, value) => {
-    setAgents(prev => prev.map(agent => 
-      agent.id === id ? { ...agent, threshold: value } : agent
-    ));
+  useEffect(() => {
+    if (currentUser) fetchKeys();
+  }, [currentUser]);
+
+  // ── Generate key ──
+  const handleGenerate = async () => {
+    if (!currentUser) { setError("Please log in to generate an API key."); return; }
+    setGenerating(true);
+    setError("");
+    setNewKeyValue(null);
+    try {
+      const res = await fetch("/api/keys/generate", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newKeyName || "Production Key" }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to generate key");
+      setNewKeyValue(data.api_key); // show the full key ONCE
+      await fetchKeys();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setGenerating(false);
+    }
   };
 
-  const updateModel = (id, model) => {
-    setAgents(prev => prev.map(agent => 
-      agent.id === id ? { ...agent, model } : agent
-    ));
+  // ── Revoke key ──
+  const handleRevoke = async (id) => {
+    setRevoking(id);
+    try {
+      await fetch(`/api/keys/${id}`, { method: "DELETE", credentials: "include" });
+      await fetchKeys();
+      if (newKeyValue) setNewKeyValue(null);
+    } finally {
+      setRevoking(null);
+    }
   };
 
-  const updateMode = (id, mode) => {
-    setAgents(prev => prev.map(agent => 
-      agent.id === id ? { ...agent, mode } : agent
-    ));
+  // ── Copy to clipboard ──
+  const handleCopy = (text) => {
+    navigator.clipboard.writeText(text);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
   };
 
-  const getModelName = (model) => {
-    if (model === "Fast") return "claude-haiku-3 / gpt-4o-mini";
-    if (model === "Balanced") return "claude-sonnet-4 / gpt-4o";
-    return "claude-opus-4 / gpt-4-turbo";
+  // ── Code examples ──
+  const codeExamples = {
+    curl: `curl -X POST http://localhost:5000/api/v1/parse \\
+  -H "x-api-key: hs_YOUR_KEY_HERE" \\
+  -F "file=@resume.pdf" \\
+  -F "job_title=Senior Backend Engineer"`,
+    python: `import requests
+
+API_KEY = "hs_YOUR_KEY_HERE"
+
+# 1. Upload and parse a resume
+with open("resume.pdf", "rb") as f:
+    response = requests.post(
+        "http://localhost:5000/api/v1/parse",
+        headers={"x-api-key": API_KEY},
+        files={"file": f},
+        data={"job_title": "Senior Backend Engineer"}
+    )
+
+result = response.json()
+candidate_id = result["candidate_id"]
+print(f"Queued! Candidate ID: {candidate_id}")
+
+# 2. Poll for results (every 3 seconds)
+import time
+while True:
+    r = requests.get(
+        f"http://localhost:5000/api/v1/candidate/{candidate_id}",
+        headers={"x-api-key": API_KEY}
+    )
+    data = r.json()["candidate"]
+    if data["status"] in ("shortlisted", "screened", "rejected"):
+        print(f"Match Score: {data['match_score']}%")
+        print(f"Recommendation: {data['match_analysis']['recommendation']}")
+        break
+    time.sleep(3)`,
+    js: `const API_KEY = "hs_YOUR_KEY_HERE";
+
+// 1. Upload and parse a resume
+const form = new FormData();
+form.append("file", resumeFile);
+form.append("job_title", "Senior Backend Engineer");
+
+const { candidate_id } = await fetch("http://localhost:5000/api/v1/parse", {
+  method: "POST",
+  headers: { "x-api-key": API_KEY },
+  body: form,
+}).then(r => r.json());
+
+// 2. Poll for results
+const poll = async () => {
+  const { candidate } = await fetch(
+    \`http://localhost:5000/api/v1/candidate/\${candidate_id}\`,
+    { headers: { "x-api-key": API_KEY } }
+  ).then(r => r.json());
+
+  if (["shortlisted","screened","rejected"].includes(candidate.status)) {
+    console.log("Match:", candidate.match_analysis);
+    return;
+  }
+  setTimeout(poll, 3000);
+};
+poll();`,
   };
+
+  const [codeTab, setCodeTab] = useState("curl");
+
+  const endpoints = [
+    {
+      method: "POST",
+      path: "/api/v1/parse",
+      badge: "bg-accent/10 text-accent border-accent/20",
+      badgeText: "POST",
+      description: "Upload a resume and trigger the full AI pipeline.",
+      params: [
+        { name: "file", type: "file", req: true, desc: "PDF, DOCX, or TXT resume" },
+        { name: "job_title", type: "string", req: false, desc: "Role to match against" },
+        { name: "job_description", type: "string", req: false, desc: "Full JD text for matching" },
+      ],
+      returns: "202 Accepted → { candidate_id, status, message }",
+    },
+    {
+      method: "GET",
+      path: "/api/v1/candidate/{id}",
+      badge: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+      badgeText: "GET",
+      description: "Poll for processing status and retrieve AI-parsed results.",
+      params: [
+        { name: "id", type: "integer", req: true, desc: "Candidate ID from /parse response" },
+      ],
+      returns: "200 OK → { candidate: { status, match_score, match_analysis, parsed_data } }",
+    },
+    {
+      method: "GET",
+      path: "/api/v1/jobs",
+      badge: "bg-emerald-500/10 text-emerald-400 border-emerald-500/20",
+      badgeText: "GET",
+      description: "List all job postings in your company.",
+      params: [],
+      returns: "200 OK → { jobs: [...] }",
+    },
+  ];
 
   return (
-    <motion.div 
+    <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className="pt-40 pb-20 max-w-7xl mx-auto px-8 font-sans bg-background min-h-screen"
+      className="pt-36 pb-24 max-w-6xl mx-auto px-6 font-sans"
     >
-      {/* Header Section */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-8">
-        <div>
-          <h1 className="text-4xl font-black text-foreground mb-3 tracking-tight">Agent Configuration</h1>
-          <p className="text-muted text-base font-medium">Manage AI models, modes and thresholds for each agent in your pipeline</p>
+      {/* ── Hero ── */}
+      <div className="mb-16 text-center">
+        <div className="inline-flex items-center gap-2 px-4 py-2 nm-well rounded-full mb-6">
+          <div className="w-2 h-2 rounded-full bg-accent animate-pulse" />
+          <span className="text-[10px] font-black text-accent uppercase tracking-widest">Developer API — v1.0</span>
         </div>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2 px-5 py-2.5 nm-well text-accent text-xs font-black uppercase tracking-widest">
-            <Sparkles className="w-4 h-4" />
-            Enterprise AI Plan
-          </div>
-          <button className="nm-button-primary flex items-center gap-2">
-            <Check className="w-4 h-4" />
-            Save Config
-          </button>
-          <button className="nm-button flex items-center gap-2 text-muted hover:text-foreground">
-            <RotateCcw className="w-4 h-4" />
-            Reset
-          </button>
-        </div>
-      </div>
-
-      {/* Info Banner */}
-      <div className="mb-12 p-6 nm-well !bg-accent/5 rounded-2xl flex items-center gap-4 text-sm font-medium">
-        <div className="w-10 h-10 nm-card flex items-center justify-center rounded-xl flex-shrink-0">
-          <Zap className="w-5 h-5 text-accent" />
-        </div>
-        <span className="text-foreground"><span className="font-black tracking-tight">ΓÜí System Alert:</span> Configuration changes apply to all new resume processing jobs. Active jobs will complete with previous settings.</span>
-      </div>
-
-      {/* Section 1: Pipeline Overview Bar */}
-      <div className="mb-16">
-        <div className="flex items-center justify-between overflow-x-auto pb-8 gap-6 no-scrollbar">
-          {[
-            { name: "Parsing", icon: FileText, status: "Active", dot: "bg-accent" },
-            { name: "Normalization", icon: Layers, status: "Active", dot: "bg-accent" },
-            { name: "Matching", icon: Sparkles, status: "Active", dot: "bg-accent" },
-            { name: "Experience", icon: BarChart3, status: "Speed Mode", dot: "bg-accent-secondary" },
-            { name: "Fraud", icon: ShieldAlert, status: "Active", dot: "bg-accent" },
-            { name: "Bias", icon: Scale, status: "Active", dot: "bg-accent" }
-          ].map((node, i, arr) => (
-            <div key={i} className="flex items-center flex-shrink-0">
-              <div className="flex flex-col items-center gap-3">
-                <div className="flex items-center gap-3 px-6 py-3 nm-card">
-                  <node.icon className="w-4 h-4 text-accent" />
-                  <span className="text-sm font-black text-foreground uppercase tracking-widest">{node.name}</span>
-                </div>
-                <div className={`w-3 h-3 rounded-full nm-well ${node.dot}`}></div>
-              </div>
-              {i < arr.length - 1 && (
-                <div className="mx-6 flex items-center">
-                  <div className="w-12 h-0.5 nm-track"></div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Section 2: Agent Configuration Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 mb-20">
-        {agents.map((agent) => (
-          <div 
-            key={agent.id}
-            className={`relative p-10 nm-card transition-all duration-500 ${
-              agent.active ? "nm-card shadow-extruded-hover" : ""
-            } ${agent.locked ? "opacity-60" : ""}`}
+        <h1 className="text-5xl font-black text-foreground tracking-tight mb-4">
+          Build with HireSync
+        </h1>
+        <p className="text-lg text-muted font-medium max-w-2xl mx-auto leading-relaxed">
+          Embed AI-powered resume parsing and candidate matching into your own products.
+          One endpoint. Full pipeline.
+        </p>
+        <div className="flex items-center justify-center gap-4 mt-8">
+          <button
+            onClick={() => setActiveTab("quickstart")}
+            className="nm-button-primary flex items-center gap-2 px-8 py-4"
           >
-            {/* Lock Overlay */}
-            {agent.locked && (
-              <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-                <div className="w-20 h-20 nm-card flex items-center justify-center rounded-full bg-background/50">
-                  <Lock className="w-8 h-8 text-accent-secondary" />
-                </div>
-              </div>
-            )}
+            <Code2 className="w-4 h-4" />
+            Quick Start Guide
+          </button>
+          <button
+            onClick={() => setActiveTab("docs")}
+            className="nm-button flex items-center gap-2 px-8 py-4 text-muted hover:text-foreground"
+          >
+            <ExternalLink className="w-4 h-4" />
+            Browse Endpoints
+          </button>
+        </div>
+      </div>
 
-            {/* Card Content */}
-            <div className={`flex flex-col gap-8 ${agent.locked ? "pointer-events-none" : ""}`}>
-              {/* TOP ROW */}
-              <div className="flex justify-between items-start">
-                <div className="flex items-center gap-5 text-left">
-                  <div className={`w-14 h-14 rounded-2xl nm-well flex items-center justify-center`} style={{ color: agent.iconColor }}>
-                    <agent.icon className="w-7 h-7" />
-                  </div>
-                  <div>
-                    <h3 className="text-xl font-black text-foreground tracking-tight">{agent.name}</h3>
-                    <p className="text-xs text-muted max-w-xs mt-1 leading-relaxed font-medium">{agent.description}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className={`text-[10px] font-black uppercase tracking-widest ${agent.active ? "text-accent" : "text-muted"}`}>
-                    {agent.active ? "ON" : "OFF"}
-                  </span>
-                  <button 
-                    onClick={() => toggleAgent(agent.id)}
-                    className={`relative w-12 h-6 rounded-full transition-all duration-300 outline-none nm-track ${
-                       agent.active ? "!bg-accent/20" : ""
-                    }`}
-                  >
-                    <div className={`absolute top-1 left-1 w-4 h-4 rounded-full transition-transform duration-300 ${
-                      agent.active ? "translate-x-6 bg-accent" : "translate-x-0 bg-muted"
-                    } shadow-md`} />
-                  </button>
-                </div>
-              </div>
-
-              {/* MODEL SELECTOR */}
-              <div>
-                <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-4">Neural Model Selection</p>
-                <div className="flex p-1.5 nm-well rounded-xl">
-                  {["Fast", "Balanced", "Precision"].map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => updateModel(agent.id, m)}
-                      className={`flex-1 py-2.5 text-xs font-black uppercase tracking-widest rounded-lg transition-all ${
-                        agent.model === m ? "nm-card text-accent" : "text-muted hover:text-foreground"
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-3 text-[10px] font-mono text-muted tracking-tight text-center">{getModelName(agent.model)}</p>
-              </div>
-
-              {/* MODE SELECTOR */}
-              <div>
-                <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-4">Processing Mode</p>
-                <div className="flex p-1.5 nm-inset rounded-xl">
-                  {["Speed", "Balanced", "Deep Analysis"].map((m) => (
-                    <button
-                      key={m}
-                      onClick={() => updateMode(agent.id, m)}
-                      className={`flex-1 py-2.5 text-xs font-black uppercase tracking-widest rounded-lg transition-all ${
-                        agent.mode === m ? "nm-card text-accent shadow-inset-deep" : "text-muted hover:text-foreground"
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* THRESHOLD SLIDER */}
-              <div>
-                <div className="flex justify-between items-center mb-5">
-                  <p className="text-[10px] font-black text-muted uppercase tracking-widest">Confidence Threshold</p>
-                  <span className="text-sm font-black text-accent">{agent.threshold}%</span>
-                </div>
-                <div className="relative h-2 nm-track">
-                  <input 
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={agent.threshold}
-                    onChange={(e) => updateThreshold(agent.id, parseInt(e.target.value))}
-                    className="absolute inset-0 w-full h-full appearance-none bg-transparent cursor-pointer accent-accent"
-                  />
-                </div>
-                <div className="flex justify-between mt-3">
-                  <span className="text-[9px] text-muted uppercase font-black tracking-tighter">Maximum Recall</span>
-                  <span className="text-[9px] text-muted uppercase font-black tracking-tighter">Maximum Precision</span>
-                </div>
-                <p className="mt-5 text-[11px] text-muted leading-relaxed italic border-l-2 border-accent/20 pl-4 font-medium">{agent.helperText}</p>
-                {agent.note && (
-                  <p className="mt-3 text-[11px] text-accent-secondary font-black bg-accent-secondary/5 p-3 nm-well">{agent.note}</p>
-                )}
-              </div>
-
-              {/* FOOTER */}
-              <div className="pt-6 border-t border-muted/5 flex justify-between items-center">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-muted" />
-                  <span className="text-[10px] text-muted font-bold uppercase tracking-widest">Avg Latency: <span className="text-foreground">{agent.avgTime}</span></span>
-                </div>
-                <div className={`px-4 py-1 nm-inset text-[9px] font-black tracking-widest uppercase ${
-                  agent.plan === 'STARTER' ? 'text-muted' :
-                  agent.plan === 'GROWTH' ? 'text-accent-secondary' :
-                  'text-accent'
-                }`}>
-                  {agent.plan}
-                </div>
-              </div>
+      {/* ── Stats strip ── */}
+      <div className="grid grid-cols-3 gap-6 mb-16">
+        {[
+          { icon: Zap, label: "Avg Parse Time", value: "~18s", sub: "Full 3-agent pipeline" },
+          { icon: Shield, label: "Auth Method", value: "API Key", sub: "Header: x-api-key" },
+          { icon: Clock, label: "Poll Interval", value: "3–5s", sub: "Pipeline completes async" },
+        ].map(({ icon: Icon, label, value, sub }, i) => (
+          <div key={i} className="nm-card p-6 text-center">
+            <div className="w-10 h-10 nm-well flex items-center justify-center rounded-xl mx-auto mb-3">
+              <Icon className="w-5 h-5 text-accent" />
             </div>
-
-            {/* Upgrade Banner for Locked Cards */}
-            {agent.locked && (
-              <button className="absolute bottom-6 left-1/2 -translate-x-1/2 w-4/5 py-4 nm-button-primary !bg-accent-secondary !text-white text-xs font-black uppercase tracking-widest z-20">
-                ≡ƒöÆ Upgrade to {agent.plan === 'GROWTH' ? 'Growth' : 'Enterprise'}
-              </button>
-            )}
+            <p className="text-2xl font-black text-foreground mb-1">{value}</p>
+            <p className="text-[10px] font-black text-muted uppercase tracking-widest">{label}</p>
+            <p className="text-xs text-muted font-medium mt-1">{sub}</p>
           </div>
         ))}
       </div>
 
-      {/* Section 3: Pipeline Cost & Performance Estimator */}
-      <div className="p-10 nm-card">
-        <div className="mb-12">
-          <h2 className="text-2xl font-black text-foreground mb-3 flex items-center gap-3 tracking-tight">
-            <div className="w-10 h-10 nm-well flex items-center justify-center rounded-xl">
-              <Sparkles className="w-6 h-6 text-accent-secondary" />
-            </div>
-            Pipeline Cost & Performance Estimator
-          </h2>
-          <p className="text-muted text-base font-medium">Estimated impact of your current configuration on speed, accuracy and credit usage</p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-12 text-left">
-          {[
-            { label: "Est. Processing Time", value: "6.8s", subValue: "per resume (avg)", trend: "Γåô 12% faster than default", color: "text-accent" },
-            { label: "Est. Accuracy Score", value: "94%", subValue: "match accuracy", trend: "Γåæ 8% above baseline", color: "text-accent" },
-            { label: "Credit Usage", value: "4.2", subValue: "credits per resume", trend: "Enterprise plan active", color: "text-accent-secondary" },
-            { label: "Monthly Capacity", value: "2,380", subValue: "resumes at this config", trend: "Based on remaining credits", color: "text-foreground" }
-          ].map((stat, i) => (
-            <div key={i} className="flex flex-col">
-              <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-2">{stat.label}</p>
-              <div className="flex items-baseline gap-2 mb-2">
-                <span className={`text-4xl font-black tracking-tighter ${stat.color}`}>{stat.value}</span>
-              </div>
-              <p className="text-sm font-bold text-foreground mb-2">{stat.subValue}</p>
-              <p className="text-[10px] text-muted font-black italic uppercase tracking-tighter">{stat.trend}</p>
-            </div>
-          ))}
-        </div>
-
-        <div className="pt-10 border-t border-muted/5">
-           <div className="flex justify-between items-center mb-6">
-             <span className="text-xs font-black text-foreground uppercase tracking-widest">Efficiency vs Accuracy Balance</span>
-             <span className="text-xs font-black text-accent uppercase tracking-widest">Optimized for Enterprise</span>
-           </div>
-           <div className="relative w-full h-4 nm-track">
-             <motion.div 
-               initial={{ width: 0 }}
-               animate={{ width: "65%" }}
-               className="h-full bg-gradient-to-r from-accent to-accent-secondary rounded-full"
-             />
-           </div>
-           <div className="flex justify-between mt-4">
-             <span className="text-[10px] text-muted font-black uppercase tracking-widest">Fast & Light</span>
-             <span className="text-[10px] text-muted font-black uppercase tracking-widest">Deep & Precise</span>
-           </div>
-        </div>
+      {/* ── Tab bar ── */}
+      <div className="flex p-1.5 nm-well rounded-2xl mb-10 max-w-lg">
+        {[
+          { id: "keys", label: "API Keys", icon: Key },
+          { id: "docs", label: "Endpoints", icon: Code2 },
+          { id: "quickstart", label: "Quick Start", icon: Sparkles },
+        ].map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            onClick={() => setActiveTab(id)}
+            className={`flex-1 py-3 flex items-center justify-center gap-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all ${
+              activeTab === id ? "nm-card text-accent" : "text-muted hover:text-foreground"
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5" />
+            {label}
+          </button>
+        ))}
       </div>
+
+      {/* ═══════════════════════════════════════════════
+          TAB: API KEYS
+      ═══════════════════════════════════════════════ */}
+      <AnimatePresence mode="wait">
+        {activeTab === "keys" && (
+          <motion.div key="keys" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            {!currentUser ? (
+              <div className="nm-card p-12 text-center">
+                <div className="w-16 h-16 nm-well flex items-center justify-center rounded-2xl mx-auto mb-4">
+                  <Key className="w-8 h-8 text-muted" />
+                </div>
+                <p className="text-lg font-black text-foreground mb-2">Login Required</p>
+                <p className="text-sm text-muted">Sign in to generate and manage your API keys.</p>
+              </div>
+            ) : (
+              <>
+                {/* ── Generate section ── */}
+                <div className="nm-card p-8 mb-6">
+                  <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-6 flex items-center gap-2">
+                    <Plus className="w-3.5 h-3.5 text-accent" /> Generate New Key
+                  </p>
+                  <div className="flex gap-4 items-end">
+                    <div className="flex-1">
+                      <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">Key Name</label>
+                      <input
+                        type="text"
+                        value={newKeyName}
+                        onChange={(e) => setNewKeyName(e.target.value)}
+                        placeholder="e.g. Production Key"
+                        className="w-full nm-inset bg-background rounded-2xl py-4 px-6 text-sm text-foreground focus:outline-none placeholder:text-muted/40"
+                      />
+                    </div>
+                    <button
+                      onClick={handleGenerate}
+                      disabled={generating}
+                      className="nm-button-primary px-10 py-4 text-sm font-black uppercase tracking-widest disabled:opacity-50 flex items-center gap-2"
+                    >
+                      {generating ? (
+                        <><Clock className="w-4 h-4 animate-spin" /> Generating...</>
+                      ) : (
+                        <><Key className="w-4 h-4" /> Generate</>
+                      )}
+                    </button>
+                  </div>
+
+                  {error && (
+                    <div className="mt-4 p-4 nm-inset rounded-2xl bg-red-500/5 border border-red-500/10 flex items-center gap-3">
+                      <AlertCircle className="w-4 h-4 text-red-400 flex-shrink-0" />
+                      <span className="text-xs font-bold text-red-400">{error}</span>
+                    </div>
+                  )}
+
+                  {/* ── Show new key ONCE ── */}
+                  <AnimatePresence>
+                    {newKeyValue && (
+                      <motion.div
+                        initial={{ opacity: 0, height: 0 }}
+                        animate={{ opacity: 1, height: "auto" }}
+                        exit={{ opacity: 0, height: 0 }}
+                        className="mt-6 p-5 bg-accent/5 border-2 border-accent/20 rounded-2xl"
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <p className="text-[10px] font-black text-accent uppercase tracking-widest flex items-center gap-2">
+                            <Zap className="w-3 h-3 animate-pulse" /> Your New API Key — Copy now, it won't appear again!
+                          </p>
+                          <button
+                            onClick={() => handleCopy(newKeyValue)}
+                            className="flex items-center gap-2 px-4 py-2 nm-button text-xs font-black uppercase tracking-widest text-accent"
+                          >
+                            {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                            {copied ? "Copied!" : "Copy"}
+                          </button>
+                        </div>
+                        <code className="text-sm font-mono text-foreground break-all leading-relaxed nm-inset block p-4 rounded-xl">
+                          {newKeyValue}
+                        </code>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+
+                {/* ── Active keys ── */}
+                <div className="nm-card p-8">
+                  <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-6">
+                    Active Keys ({keys.length})
+                  </p>
+                  {keys.length === 0 ? (
+                    <div className="text-center py-10">
+                      <Key className="w-10 h-10 text-muted mx-auto mb-3" />
+                      <p className="text-sm text-muted font-medium">No keys yet. Generate your first key above.</p>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      {keys.map((k) => (
+                        <div key={k.id} className="nm-well rounded-2xl p-5 flex items-center justify-between gap-4">
+                          <div className="flex items-center gap-4 flex-1 min-w-0">
+                            <div className="w-10 h-10 nm-card flex items-center justify-center rounded-xl flex-shrink-0">
+                              <Key className="w-4 h-4 text-accent" />
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-black text-foreground truncate">{k.name}</p>
+                              <p className="text-xs font-mono text-muted mt-0.5">{k.preview}</p>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-3 flex-shrink-0">
+                            <span className="text-[10px] text-muted font-bold hidden sm:block">
+                              {new Date(k.created_at).toLocaleDateString("en-IN", { dateStyle: "medium" })}
+                            </span>
+                            <button
+                              onClick={() => handleRevoke(k.id)}
+                              disabled={revoking === k.id}
+                              className="w-9 h-9 flex items-center justify-center nm-button rounded-xl text-muted hover:text-red-400 transition-colors"
+                            >
+                              {revoking === k.id
+                                ? <Clock className="w-4 h-4 animate-spin" />
+                                : <Trash2 className="w-4 h-4" />}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
+          </motion.div>
+        )}
+
+        {/* ═══════════════════════════════════════════════
+            TAB: ENDPOINTS / DOCS
+        ═══════════════════════════════════════════════ */}
+        {activeTab === "docs" && (
+          <motion.div key="docs" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            {/* Auth banner */}
+            <div className="nm-well rounded-2xl p-5 mb-8 flex items-center gap-4">
+              <div className="w-10 h-10 nm-card flex items-center justify-center rounded-xl flex-shrink-0">
+                <Shield className="w-5 h-5 text-accent" />
+              </div>
+              <div>
+                <p className="text-sm font-black text-foreground">Auth: <code className="text-accent font-mono">x-api-key: hs_...</code></p>
+                <p className="text-xs text-muted font-medium mt-0.5">Pass your key as a request header on every call. Base URL: <code className="text-muted">http://localhost:5000</code></p>
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              {endpoints.map((ep, i) => (
+                <div key={i} className="nm-card p-8">
+                  <div className="flex items-center gap-4 mb-4">
+                    <span className={`px-3 py-1 text-[10px] font-black uppercase tracking-widest rounded-lg border ${ep.badge}`}>
+                      {ep.badgeText}
+                    </span>
+                    <code className="text-sm font-mono text-foreground font-bold">{ep.path}</code>
+                  </div>
+                  <p className="text-sm text-muted font-medium mb-6">{ep.description}</p>
+
+                  {ep.params.length > 0 && (
+                    <div className="mb-6">
+                      <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-3">Parameters</p>
+                      <div className="nm-inset rounded-xl overflow-hidden">
+                        <table className="w-full text-xs">
+                          <thead>
+                            <tr className="border-b border-muted/10">
+                              <th className="text-left p-3 font-black text-muted uppercase tracking-widest text-[9px]">Name</th>
+                              <th className="text-left p-3 font-black text-muted uppercase tracking-widest text-[9px]">Type</th>
+                              <th className="text-left p-3 font-black text-muted uppercase tracking-widest text-[9px]">Required</th>
+                              <th className="text-left p-3 font-black text-muted uppercase tracking-widest text-[9px]">Description</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {ep.params.map((p, j) => (
+                              <tr key={j} className="border-b border-muted/5 last:border-0">
+                                <td className="p-3"><code className="text-accent font-mono">{p.name}</code></td>
+                                <td className="p-3 text-muted">{p.type}</td>
+                                <td className="p-3">
+                                  {p.req
+                                    ? <span className="text-red-400 font-black text-[9px] uppercase">Required</span>
+                                    : <span className="text-muted font-bold text-[9px] uppercase">Optional</span>}
+                                </td>
+                                <td className="p-3 text-muted">{p.desc}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  )}
+
+                  <div>
+                    <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-2">Returns</p>
+                    <code className="text-xs text-foreground font-mono nm-inset block p-3 rounded-xl">{ep.returns}</code>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </motion.div>
+        )}
+
+        {/* ═══════════════════════════════════════════════
+            TAB: QUICK START
+        ═══════════════════════════════════════════════ */}
+        {activeTab === "quickstart" && (
+          <motion.div key="quickstart" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
+            {/* Steps */}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10">
+              {[
+                { n: "01", icon: Key, title: "Get your key", body: "Log in and generate an API key from the API Keys tab. Keys start with hs_." },
+                { n: "02", icon: FileText, title: "POST /parse", body: "Upload a resume file. The pipeline runs async. You receive a candidate_id immediately." },
+                { n: "03", icon: Sparkles, title: "Poll /candidate/{id}", body: "Poll every 3–5s until status is shortlisted, screened, or rejected. Then read match_analysis." },
+              ].map(({ n, icon: Icon, title, body }) => (
+                <div key={n} className="nm-card p-8">
+                  <div className="flex items-center gap-3 mb-4">
+                    <span className="text-4xl font-black text-accent/20 leading-none">{n}</span>
+                    <div className="w-10 h-10 nm-well flex items-center justify-center rounded-xl">
+                      <Icon className="w-5 h-5 text-accent" />
+                    </div>
+                  </div>
+                  <p className="text-sm font-black text-foreground mb-2">{title}</p>
+                  <p className="text-xs text-muted font-medium leading-relaxed">{body}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* Code block */}
+            <div className="nm-card overflow-hidden">
+              {/* Tab selector */}
+              <div className="flex p-4 border-b border-muted/10 gap-2">
+                {["curl", "python", "js"].map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setCodeTab(t)}
+                    className={`px-4 py-2 text-xs font-black uppercase tracking-widest rounded-xl transition-all ${
+                      codeTab === t ? "nm-well text-accent" : "text-muted hover:text-foreground"
+                    }`}
+                  >
+                    {t === "js" ? "JavaScript" : t.charAt(0).toUpperCase() + t.slice(1)}
+                  </button>
+                ))}
+                <button
+                  onClick={() => handleCopy(codeExamples[codeTab])}
+                  className="ml-auto flex items-center gap-2 px-4 py-2 nm-button text-xs font-black text-muted hover:text-accent uppercase tracking-widest"
+                >
+                  {copied ? <Check className="w-3.5 h-3.5 text-accent" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copied ? "Copied!" : "Copy"}
+                </button>
+              </div>
+              <pre className="p-8 text-xs font-mono text-foreground/80 leading-relaxed overflow-x-auto bg-background/30">
+                <code>{codeExamples[codeTab]}</code>
+              </pre>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 };
 
-export default AgentConfigurationPage;
+export default APIPage;

@@ -1,100 +1,82 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { 
-  FileText, Layers, Sparkles, BarChart3, ShieldAlert, Scale,
-  Clock, Lock, Zap, Check, RotateCcw
+  FileText, Sparkles, Zap, Check, RotateCcw, 
+  Layers, BarChart3, ShieldAlert, Scale, 
+  Lock, Clock 
 } from "lucide-react";
 
 const AgentConfigurationPage = () => {
   const [agents, setAgents] = useState([
     {
-      id: "parsing",
+      id: 1,
       icon: FileText,
       name: "Parsing Agent",
-      description: "Extracts structured data from PDF, DOCX and plain text resumes",
+      description: "Extracts structured entity arrays from messy PDF/DOCX resumes with 99.4% accuracy",
       active: true,
       model: "Balanced",
-      mode: "Balanced",
-      threshold: 72,
-      helperText: "Minimum confidence to accept extracted field. Lower = more fields captured, higher = only high-confidence extractions.",
+      mode: "Deep Analysis",
+      threshold: 85,
+      helperText: "Sensitivity to non-standard resume formats. Higher = more conservative parsing.",
       avgTime: "0.8s",
       plan: "STARTER",
       status: "Active",
-      statusColor: "bg-green-500",
-      iconColor: "#00d4d4",
-      locked: false
+      statusColor: "bg-accent",
+      iconColor: "#6366f1"
     },
     {
-      id: "normalization",
+      id: 2,
       icon: Layers,
       name: "Normalization Agent",
-      description: "Maps raw skills to canonical taxonomy with synonym and hierarchy inference",
+      description: "Maps jagged skill descriptions to a unified global taxonomy (e.g. 'Frontend' to 'React/Vue')",
       active: true,
-      model: "Balanced",
-      mode: "Balanced",
-      threshold: 80,
-      helperText: "Confidence required before mapping a skill to canonical taxonomy entry. High threshold reduces incorrect mappings.",
-      avgTime: "1.1s",
-      plan: "STARTER",
+      model: "Precision",
+      mode: "Deep Analysis",
+      threshold: 92,
+      helperText: "Aggressiveness of skill merging. Higher = stricter taxonomy alignment.",
+      avgTime: "1.2s",
+      plan: "GROWTH",
       status: "Active",
-      statusColor: "bg-green-500",
-      iconColor: "#00d4d4",
-      locked: false
+      statusColor: "bg-accent",
+      iconColor: "#ec4899"
     },
     {
-      id: "matching",
+      id: 3,
       icon: Sparkles,
-      name: "Matching Agent",
-      description: "Semantic vector similarity matching between candidate profile and JD",
+      name: "Semantic Matcher",
+      description: "Neural vector matching between candidate profiles and job requirements",
       active: true,
       model: "Precision",
       mode: "Deep Analysis",
-      threshold: 60,
-      helperText: "Minimum match score for a candidate to appear in results. Raising this reduces volume but improves shortlist quality.",
-      avgTime: "1.4s",
-      plan: "GROWTH",
-      status: "Active",
-      statusColor: "bg-green-500",
-      iconColor: "#00d4d4",
-      locked: true
-    },
-    {
-      id: "experience",
-      icon: BarChart3,
-      name: "Experience Agent",
-      description: "Scores quality of work history — leadership, project scale, company reputation",
-      active: true,
-      model: "Balanced",
-      mode: "Balanced",
-      threshold: 65,
-      helperText: "Minimum confidence for experience quality score to be included in overall candidate ranking.",
-      avgTime: "1.6s",
-      plan: "GROWTH",
-      status: "Balanced Mode",
-      statusColor: "bg-yellow-500",
-      iconColor: "#e8d44d",
-      locked: true
-    },
-    {
-      id: "fraud",
-      icon: ShieldAlert,
-      name: "Fraud Detection Agent",
-      description: "Detects fake resumes, skill inflation, AI-generated content and duplicates",
-      active: true,
-      model: "Precision",
-      mode: "Deep Analysis",
-      threshold: 88,
-      helperText: "Fraud flag confidence threshold. Set high to avoid false positives. Recommended: 85-95% for most companies.",
-      avgTime: "2.1s",
+      threshold: 75,
+      helperText: "Minimum match score to include in dashboard. Higher = fewer, higher-quality results.",
+      avgTime: "2.5s",
       plan: "ENTERPRISE",
-      status: "Active",
+      status: "Active (Locked)",
       statusColor: "bg-green-500",
-      iconColor: "#ff4d4d",
+      iconColor: "#eab308",
       locked: true,
-      note: "⚠️ We recommend keeping this agent on Precision mode. Fraud detection accuracy drops 34% on Fast mode."
+      forceActive: true
     },
     {
-      id: "bias",
+      id: 4,
+      icon: ShieldAlert,
+      name: "Fraud Detection",
+      description: "Scans for skill inflation, keyword stuffing, and AI-generated resume patterns",
+      active: false,
+      model: "Fast",
+      mode: "Speed",
+      threshold: 60,
+      helperText: "Flagging threshold for suspicious patterns. Higher = more aggressive flagging.",
+      avgTime: "0.5s",
+      plan: "ENTERPRISE",
+      status: "Pro Only",
+      statusColor: "bg-muted",
+      iconColor: "#ef4444",
+      note: "Requires Enterprise Authentication"
+    },
+    {
+      id: 5,
       icon: Scale,
       name: "Bias Detection Agent",
       description: "Fairness audit on every match — removes demographic signals, generates compliance reports",
@@ -153,8 +135,8 @@ const AgentConfigurationPage = () => {
       {/* Header Section */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center mb-10 gap-8">
         <div>
-          <h1 className="text-4xl font-black text-foreground mb-3">Agent Configuration</h1>
-          <p className="text-muted text-base">Manage AI models, modes and thresholds for each agent in your pipeline</p>
+          <h1 className="text-4xl font-black text-foreground mb-3 tracking-tight">Agent Configuration</h1>
+          <p className="text-muted text-base font-medium">Manage AI models, modes and thresholds for each agent in your pipeline</p>
         </div>
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2 px-5 py-2.5 nm-well text-accent text-xs font-black uppercase tracking-widest">
@@ -173,11 +155,11 @@ const AgentConfigurationPage = () => {
       </div>
 
       {/* Info Banner */}
-      <div className="mb-12 p-6 nm-well !bg-accent/5 rounded-2xl flex items-center gap-4 text-sm">
+      <div className="mb-12 p-6 nm-well !bg-accent/5 rounded-2xl flex items-center gap-4 text-sm font-medium">
         <div className="w-10 h-10 nm-card flex items-center justify-center rounded-xl flex-shrink-0">
           <Zap className="w-5 h-5 text-accent" />
         </div>
-        <span className="text-foreground"><span className="font-black">⚡ System Alert:</span> Configuration changes apply to all new resume processing jobs. Active jobs will complete with previous settings.</span>
+        <span className="text-foreground"><span className="font-black tracking-tight">&#9889; System Alert:</span> Configuration changes apply to all new resume processing jobs. Active jobs will complete with previous settings.</span>
       </div>
 
       {/* Section 1: Pipeline Overview Bar */}
@@ -232,12 +214,12 @@ const AgentConfigurationPage = () => {
               {/* TOP ROW */}
               <div className="flex justify-between items-start">
                 <div className="flex items-center gap-5 text-left">
-                  <div className={`w-14 h-14 rounded-2xl nm-well flex items-center justify-center`} style={{ color: agent.iconColor }}>
+                  <div className="w-14 h-14 rounded-2xl nm-well flex items-center justify-center" style={{ color: agent.iconColor }}>
                     <agent.icon className="w-7 h-7" />
                   </div>
                   <div>
-                    <h3 className="text-xl font-black text-foreground">{agent.name}</h3>
-                    <p className="text-xs text-muted max-w-xs mt-1 leading-relaxed">{agent.description}</p>
+                    <h3 className="text-xl font-black text-foreground tracking-tight">{agent.name}</h3>
+                    <p className="text-xs text-muted max-w-xs mt-1 leading-relaxed font-medium">{agent.description}</p>
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
@@ -314,7 +296,7 @@ const AgentConfigurationPage = () => {
                   <span className="text-[9px] text-muted uppercase font-black tracking-tighter">Maximum Recall</span>
                   <span className="text-[9px] text-muted uppercase font-black tracking-tighter">Maximum Precision</span>
                 </div>
-                <p className="mt-5 text-[11px] text-muted leading-relaxed italic border-l-2 border-accent/20 pl-4">{agent.helperText}</p>
+                <p className="mt-5 text-[11px] text-muted leading-relaxed italic border-l-2 border-accent/20 pl-4 font-medium">{agent.helperText}</p>
                 {agent.note && (
                   <p className="mt-3 text-[11px] text-accent-secondary font-black bg-accent-secondary/5 p-3 nm-well">{agent.note}</p>
                 )}
@@ -339,7 +321,7 @@ const AgentConfigurationPage = () => {
             {/* Upgrade Banner for Locked Cards */}
             {agent.locked && (
               <button className="absolute bottom-6 left-1/2 -translate-x-1/2 w-4/5 py-4 nm-button-primary !bg-accent-secondary !text-white text-xs font-black uppercase tracking-widest z-20">
-                🔒 Upgrade to {agent.plan === 'GROWTH' ? 'Growth' : 'Enterprise'}
+                &#128302; Upgrade to {agent.plan === 'GROWTH' ? 'Growth' : 'Enterprise'}
               </button>
             )}
           </div>
@@ -349,29 +331,29 @@ const AgentConfigurationPage = () => {
       {/* Section 3: Pipeline Cost & Performance Estimator */}
       <div className="p-10 nm-card">
         <div className="mb-12">
-          <h2 className="text-2xl font-black text-foreground mb-3 flex items-center gap-3">
+          <h2 className="text-2xl font-black text-foreground mb-3 flex items-center gap-3 tracking-tight">
             <div className="w-10 h-10 nm-well flex items-center justify-center rounded-xl">
               <Sparkles className="w-6 h-6 text-accent-secondary" />
             </div>
-            Pipeline Cost & Performance Estimator
+            Pipeline Cost &amp; Performance Estimator
           </h2>
-          <p className="text-muted text-base">Estimated impact of your current configuration on speed, accuracy and credit usage</p>
+          <p className="text-muted text-base font-medium">Estimated impact of your current configuration on speed, accuracy and credit usage</p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-12">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-12 mb-12 text-left">
           {[
-            { label: "Est. Processing Time", value: "6.8s", subValue: "per resume (avg)", trend: "↓ 12% faster than default", color: "text-accent" },
-            { label: "Est. Accuracy Score", value: "94%", subValue: "match accuracy", trend: "↑ 8% above baseline", color: "text-accent" },
+            { label: "Est. Processing Time", value: "6.8s", subValue: "per resume (avg)", trend: "12% faster than default", color: "text-accent" },
+            { label: "Est. Accuracy Score", value: "94%", subValue: "match accuracy", trend: "8% above baseline", color: "text-accent" },
             { label: "Credit Usage", value: "4.2", subValue: "credits per resume", trend: "Enterprise plan active", color: "text-accent-secondary" },
             { label: "Monthly Capacity", value: "2,380", subValue: "resumes at this config", trend: "Based on remaining credits", color: "text-foreground" }
           ].map((stat, i) => (
             <div key={i} className="flex flex-col">
               <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-2">{stat.label}</p>
               <div className="flex items-baseline gap-2 mb-2">
-                <span className={`text-4xl font-black ${stat.color}`}>{stat.value}</span>
+                <span className={`text-4xl font-black tracking-tighter ${stat.color}`}>{stat.value}</span>
               </div>
               <p className="text-sm font-bold text-foreground mb-2">{stat.subValue}</p>
-              <p className="text-[10px] text-muted font-medium italic">{stat.trend}</p>
+              <p className="text-[10px] text-muted font-black italic uppercase tracking-tighter">{stat.trend}</p>
             </div>
           ))}
         </div>
@@ -389,8 +371,8 @@ const AgentConfigurationPage = () => {
              />
            </div>
            <div className="flex justify-between mt-4">
-             <span className="text-[10px] text-muted font-black uppercase tracking-widest">Fast & Light</span>
-             <span className="text-[10px] text-muted font-black uppercase tracking-widest">Deep & Precise</span>
+             <span className="text-[10px] text-muted font-black uppercase tracking-widest">Fast &amp; Light</span>
+             <span className="text-[10px] text-muted font-black uppercase tracking-widest">Deep &amp; Precise</span>
            </div>
         </div>
       </div>

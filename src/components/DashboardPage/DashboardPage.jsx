@@ -42,18 +42,35 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
   const [newJobForm, setNewJobForm] = useState({
     title: '', department: '', description: '', requirements: '', status: 'draft'
   });
+  const [jdFile, setJdFile] = useState(null);
   const [jobFormError, setJobFormError] = useState('');
   const [jobFormLoading, setJobFormLoading] = useState(false);
+  const jdFileRef = useRef(null);
   
   // Processing States
   const [isProcessing, setIsProcessing] = useState(false);
-  const [processingStatus, setProcessingStatus] = useState("INITIALIZING");
+  const [processingStatus, setProcessingStatus] = useState("INITIALIZING"); // raw DB status for logic
+  const [statusLabel, setStatusLabel] = useState('Ready...');               // friendly display label  
   const [extractedData, setExtractedData] = useState(null);
+  const [matchAnalysis, setMatchAnalysis] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [uploadError, setUploadError] = useState("");
   const [jobId, setJobId] = useState(null);
-  
+
+  // Ref to track the polling interval — this survives re-renders and ensures
+  // we NEVER leak intervals even during Vite HMR hot reloads.
+  const pollIntervalRef = useRef(null);
   const fileInputRef = useRef(null);
+
+  // Cleanup interval on component unmount (critical for HMR / navigation)
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+        pollIntervalRef.current = null;
+      }
+    };
+  }, []);
 
   // Fetch jobs from API
   const fetchJobs = async () => {
@@ -80,25 +97,27 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
     setJobFormLoading(true);
     setJobFormError('');
     try {
+      // Use FormData so we can attach a file alongside text fields
+      const formData = new FormData();
+      formData.append('title', newJobForm.title);
+      formData.append('department', newJobForm.department);
+      formData.append('description', newJobForm.description);
+      formData.append('requirements', newJobForm.requirements);
+      formData.append('status', newJobForm.status);
+      if (jdFile) formData.append('jd_file', jdFile);
+
       const res = await fetch('/api/jobs/', {
         method: 'POST',
         credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          title: newJobForm.title,
-          department: newJobForm.department,
-          description: newJobForm.description,
-          requirements: newJobForm.requirements
-            ? newJobForm.requirements.split(',').map(r => r.trim()).filter(Boolean)
-            : [],
-          status: newJobForm.status
-        })
+        // Do NOT set Content-Type — browser sets it with boundary for multipart
+        body: formData,
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to create job');
       await fetchJobs();
       setShowNewJobModal(false);
       setNewJobForm({ title: '', department: '', description: '', requirements: '', status: 'draft' });
+      setJdFile(null);
     } catch (err) {
       setJobFormError(err.message);
     } finally {
@@ -114,71 +133,139 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
     }
   };
 
-  const pollStatus = async (candidateId) => {
-    const interval = setInterval(async () => {
+  const stopPolling = () => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+  };
+
+  const pollStatus = (candidateId) => {
+    // Always clear any existing interval first — prevents double-polling on HMR
+    stopPolling();
+
+    let pollCount = 0;
+    const MAX_POLLS = 90; // 3 minutes safety timeout
+
+    const STATUS_LABELS = {
+      'pending':        'Queued...',
+      'INITIALIZING':   'Initializing Agents...',
+      'PARSING':        'Extracting Text...',
+      'EXTRACTING_DATA':'Structuring Content...',
+      'NORMALIZING':    'Normalizing Skills...',
+      'MATCHING':       'AI Match & Gap Analysis...',
+      'MATCHING_READY': 'Finalizing Match...',
+      'COMPLETED':      'Complete!',
+      'shortlisted':    'Shortlisted ✓',
+      'screened':       'Screened ✓',
+      'rejected':       'Analyzed ✓',
+    };
+
+    pollIntervalRef.current = setInterval(async () => {
+      pollCount++;
+
+      // Safety: stop after 3 minutes
+      if (pollCount > MAX_POLLS) {
+        stopPolling();
+        setUploadError('Processing timed out. The AI agents may be overloaded — please try again.');
+        setIsProcessing(false);
+        return;
+      }
+
       try {
         const res = await fetch(`/api/resume/candidate/${candidateId}`, {
           credentials: 'include'
         });
 
         if (!res.ok) {
-          console.error("Poll failed:", res.status);
-          clearInterval(interval);
+          console.error('[Poll] HTTP error:', res.status);
+          stopPolling();
+          setUploadError('Server error while checking status. Please refresh and try again.');
           setIsProcessing(false);
           return;
         }
 
         const data = await res.json();
         const candidate = data.candidate;
-        const status = candidate?.status;
+        const rawStatus = candidate?.status;
+        const hasMatch = Boolean(candidate?.match_analysis);
+        console.log(`[Poll #${pollCount}] Raw Status: ${rawStatus}`, hasMatch ? '✓ Match Analysis present' : '— No match yet');
 
-        setProcessingStatus(status || "PROCESSING");
+        // Update display
+        setProcessingStatus(rawStatus);
+        setStatusLabel(STATUS_LABELS[rawStatus] || rawStatus || 'Processing...');
 
-        const isDone = status === 'COMPLETED' || status === 'NORMALIZING' || status === 'EXTRACTING_DATA';
+        const TERMINAL = ['shortlisted', 'screened', 'rejected', 'COMPLETED'];
         const hasData = candidate?.parsed_data && Object.keys(candidate.parsed_data).length > 0;
 
-        if (isDone && hasData) {
-          clearInterval(interval);
+        if (TERMINAL.includes(rawStatus) && hasData) {
+          // ✅ Happy path: pipeline completed with data
+          stopPolling();
           setExtractedData(candidate.parsed_data);
+          if (candidate.match_analysis) {
+            console.log('[Poll] ✓ Match Analysis received:', JSON.stringify(candidate.match_analysis).slice(0, 120) + '...');
+            setMatchAnalysis(candidate.match_analysis);
+          } else {
+            console.warn('[Poll] ⚠ Terminal status but no match_analysis — may still appear if score exists');
+          }
           setIsProcessing(false);
-        } else if (status === 'error' || status === 'FAILED_AT_PARSING') {
-          clearInterval(interval);
-          setUploadError("Processing failed. Please check the file and try again.");
+
+        } else if (rawStatus === 'error' || rawStatus === 'FAILED_AT_PARSING') {
+          // ❌ Pipeline error — stop and show message
+          stopPolling();
+          setUploadError('Processing failed. Please check the file and try again.');
+          setIsProcessing(false);
+
+        } else if (hasData && !TERMINAL.includes(rawStatus) && rawStatus !== 'MATCHING' && rawStatus !== 'NORMALIZING' && rawStatus !== 'EXTRACTING_DATA') {
+          // ⚠ Unexpected non-terminal status but data exists — show it anyway
+          stopPolling();
+          setExtractedData(candidate.parsed_data);
+          if (candidate.match_analysis) setMatchAnalysis(candidate.match_analysis);
           setIsProcessing(false);
         }
+        // else: INITIALIZING/PARSING/EXTRACTING_DATA/NORMALIZING/MATCHING → keep polling
+
       } catch (err) {
-        console.error("Polling error:", err);
-        clearInterval(interval);
-        setUploadError("Lost connection to server. Please try again.");
+        console.error('[Poll] Network error:', err);
+        stopPolling();
+        setUploadError('Lost connection to server. Please refresh and try again.');
         setIsProcessing(false);
       }
-    }, 2000);
+    }, 2500); // poll every 2.5s — gives backend more breathing room
   };
 
   const handleUpload = async () => {
     if (!selectedFile) {
-      setUploadError("Please select a file first.");
+      setUploadError('Please select a file first.');
       return;
     }
+    // Guard: prevent double-upload if already processing
+    if (isProcessing) return;
 
+    // Reset state for fresh upload
+    stopPolling();
     setIsProcessing(true);
-    setUploadError("");
-    setProcessingStatus("UPLOADING");
+    setUploadError('');
+    setExtractedData(null);
+    setMatchAnalysis(null);
+    setProcessingStatus('UPLOADING');
+    setStatusLabel('Uploading file...');
 
     const formData = new FormData();
     formData.append('file', selectedFile);
 
     try {
-      const res = await fetch(`/api/resume/upload`, {
+      const res = await fetch('/api/resume/upload', {
         method: 'POST',
         credentials: 'include',
         body: formData
       });
-      
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Upload failed");
+      if (!res.ok) throw new Error(data.error || 'Upload failed');
 
-      setProcessingStatus("QUEUED");
+      console.log(`[Upload] Candidate created: ${data.candidate_id}. Starting poll...`);
+      setProcessingStatus('QUEUED');
+      setStatusLabel('Queued for processing...');
       pollStatus(data.candidate_id);
     } catch (err) {
       setUploadError(err.message);
@@ -354,7 +441,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                         <div className={`w-10 h-10 rounded-lg nm-well flex items-center justify-center flex-shrink-0 ${n.color}`}>
                           <n.icon className="w-5 h-5" />
                         </div>
-                        <div>
+                        <div className="flex-1 min-w-0">
                           <p className="text-xs font-bold text-foreground group-hover:text-accent transition-colors">{n.title}</p>
                           <p className="text-[10px] text-muted leading-tight mt-1">{n.desc}</p>
                           <p className="text-[9px] text-muted/50 mt-2 font-medium">{n.time}</p>
@@ -365,6 +452,8 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                 </motion.div>
               )}
             </AnimatePresence>
+
+
           </div>
           <button 
             onClick={() => setShowUploadModal(true)}
@@ -646,7 +735,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                     <Clock className="w-10 h-10 text-accent animate-spin" />
                   </div>
                   <div className="text-center">
-                    <p className="text-xl font-black text-foreground uppercase tracking-widest animate-pulse">{processingStatus}</p>
+                    <p className="text-xl font-black text-foreground uppercase tracking-widest animate-pulse">{statusLabel}</p>
                     <p className="text-xs text-muted font-bold mt-2">Agent Swarm is orchestrating data...</p>
                   </div>
                 </div>
@@ -676,6 +765,109 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                       <span className="text-[10px] font-black text-accent uppercase tracking-widest">✓ Parsed</span>
                     </div>
                   </div>
+
+                  {/* ── AGENT 3: HIGH-VISIBILITY MATCH ANALYSIS ── */}
+                  {matchAnalysis && (
+                    <div className="nm-card rounded-3xl p-6 border-2 border-accent/20 bg-accent/[0.02] relative overflow-hidden">
+                      {/* Intelligence Source Badge */}
+                      <div className="absolute top-0 right-0 p-3">
+                         <div className="flex items-center gap-2 px-3 py-1 bg-accent/10 border border-accent/20 rounded-bl-2xl rounded-tr-xl">
+                            <Zap className="w-2.5 h-2.5 text-accent animate-pulse" />
+                            <span className="text-[8px] font-black text-accent uppercase tracking-widest whitespace-nowrap">
+                              Recruiter Intelligence Active
+                            </span>
+                         </div>
+                      </div>
+
+                      <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-6 flex items-center gap-2">
+                        <Sparkles className="w-3 h-3 text-accent" /> AI Match Analysis
+                      </p>
+
+                      <div className="flex flex-col md:flex-row gap-8 mb-6">
+                        {/* Score Ring */}
+                        <div className="relative flex-shrink-0 w-24 h-24">
+                          <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90">
+                            <circle cx="40" cy="40" r="32" fill="none" stroke="currentColor" strokeWidth="8" className="text-background opacity-40" />
+                            <circle
+                              cx="40" cy="40" r="32" fill="none" stroke="currentColor" strokeWidth="8"
+                              className="text-accent"
+                              strokeDasharray={`${2 * Math.PI * 32}`}
+                              strokeDashoffset={`${2 * Math.PI * 32 * (1 - (matchAnalysis?.match_percentage || 0) / 100)}`}
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                          <div className="absolute inset-0 flex flex-col items-center justify-center">
+                            <span className="text-lg font-black text-accent">{matchAnalysis?.match_percentage || 0}%</span>
+                            <span className="text-[8px] font-black text-muted uppercase">Fit Score</span>
+                          </div>
+                        </div>
+
+                        {/* Summary + Badge */}
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-3">
+                            {matchAnalysis?.recommendation && (
+                              <span className={`px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest ${
+                                matchAnalysis.recommendation === 'STRONG_YES' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
+                                matchAnalysis.recommendation === 'YES' ? 'bg-accent/10 text-accent border border-accent/20' :
+                                matchAnalysis.recommendation === 'MAYBE' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
+                                'bg-red-500/10 text-red-500 border border-red-500/20'
+                              }`}>
+                                {matchAnalysis.recommendation === 'STRONG_YES' ? '⚡ High Priority Fit' :
+                                 matchAnalysis.recommendation === 'YES' ? '✓ Recommended' :
+                                 matchAnalysis.recommendation === 'MAYBE' ? '◑ Potential Fit' : '✕ Not a Fit'}
+                              </span>
+                            )}
+                            <span className="text-[9px] font-bold text-muted-secondary italic">
+                              Based on Company Context
+                            </span>
+                          </div>
+                          <p className="text-[13px] text-foreground font-medium leading-relaxed italic">
+                            "{matchAnalysis?.summary}"
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* Strengths */}
+                        {safeArr(matchAnalysis?.strengths).length > 0 && (
+                          <div className="nm-well p-4 rounded-2xl">
+                            <p className="text-[9px] font-black text-emerald-500 uppercase tracking-widest mb-3 flex items-center gap-2">
+                              <ThumbsUp className="w-3 h-3" /> Core Fit
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {safeArr(matchAnalysis.strengths).map((s, i) => (
+                                <span key={i} className="px-3 py-1.5 nm-card rounded-lg text-[10px] font-bold text-emerald-600">{safeStr(s)}</span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Skill Gaps */}
+                        {safeArr(matchAnalysis?.missing_skills).length > 0 && (
+                          <div className="nm-well p-4 rounded-2xl">
+                            <p className="text-[9px] font-black text-red-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                              <Gavel className="w-3 h-3" /> Growth Areas
+                            </p>
+                            <div className="flex flex-wrap gap-2">
+                              {safeArr(matchAnalysis.missing_skills).map((s, i) => (
+                                <span key={i} className="px-3 py-1.5 nm-card rounded-lg text-[10px] font-bold text-red-400">{safeStr(s)}</span>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Recruiter Reasoning (The 'Why') */}
+                      {matchAnalysis?.reasoning && (
+                        <div className="mt-6 pt-6 border-t border-accent/10">
+                          <p className="text-[9px] font-black text-muted uppercase tracking-widest mb-3">AI Recruiter Reasoning</p>
+                          <p className="text-[11px] text-muted font-medium leading-relaxed bg-background/40 p-3 rounded-xl border border-accent/5">
+                            {matchAnalysis.reasoning}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* Skills */}
                   {extractedData?.skills && (
@@ -797,13 +989,15 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
               <div className="flex gap-3">
                 <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'INITIALIZING' || processingStatus === 'UPLOADING' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
                 <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'PARSING' || processingStatus === 'EXTRACTING_DATA' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
-                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'NORMALIZING' || processingStatus === 'COMPLETED' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
+                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'NORMALIZING' || processingStatus === 'MATCHING_READY' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
+                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'MATCHING' || ['shortlisted','screened','rejected'].includes(processingStatus) ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
               </div>
               <div className="flex gap-4">
                 <button 
                   onClick={() => {
                     setShowUploadModal(false);
                     setExtractedData(null);
+                    setMatchAnalysis(null);
                     setSelectedFile(null);
                     setIsProcessing(false);
                   }}
@@ -902,6 +1096,44 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                     {newJobForm.requirements.split(',').map(r => r.trim()).filter(Boolean).map((r, i) => (
                       <span key={i} className="px-3 py-1 nm-inset rounded-full text-[10px] font-black text-accent uppercase tracking-wider">{r}</span>
                     ))}
+                  </div>
+                )}
+              </div>
+
+              {/* JD Document Upload */}
+              <div>
+                <label className="text-[10px] font-black text-muted uppercase tracking-widest block mb-2">
+                  JD Document <span className="text-muted/50 normal-case font-medium">(PDF or DOCX — optional)</span>
+                </label>
+                <input
+                  ref={jdFileRef}
+                  type="file"
+                  accept=".pdf,.docx"
+                  className="hidden"
+                  onChange={(e) => setJdFile(e.target.files[0] || null)}
+                />
+                {!jdFile ? (
+                  <button
+                    type="button"
+                    onClick={() => jdFileRef.current?.click()}
+                    className="w-full nm-inset rounded-2xl py-5 px-6 flex items-center justify-center gap-3 text-sm text-muted hover:text-accent transition-all group cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4 group-hover:scale-110 transition-transform" />
+                    <span className="font-bold">Click to upload JD file</span>
+                  </button>
+                ) : (
+                  <div className="w-full nm-inset rounded-2xl py-4 px-6 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <FileText className="w-4 h-4 text-accent flex-shrink-0" />
+                      <span className="text-sm font-bold text-foreground truncate max-w-[280px]">{jdFile.name}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => { setJdFile(null); if (jdFileRef.current) jdFileRef.current.value = ''; }}
+                      className="text-[10px] font-black text-muted hover:text-red-400 uppercase tracking-widest transition-colors flex-shrink-0"
+                    >
+                      Remove
+                    </button>
                   </div>
                 )}
               </div>

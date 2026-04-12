@@ -19,6 +19,7 @@ const Navbar = ({ currentPage, setCurrentPage, onLogin, onSignUp, onLogout, curr
           { name: "Features", id: "features" },
           { name: "How It Works", id: "how-it-works" },
           { name: "Dashboard", id: "dashboard" },
+          { name: "Agents", id: "agents" },
           { name: "API", id: "api" },
           { name: "Pricing", id: "pricing" }
         ].map((item) => (

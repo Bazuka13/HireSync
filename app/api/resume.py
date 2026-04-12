@@ -86,13 +86,29 @@ def _handle_upload(user, job):
     from app.core.orchestrator import build_master_orchestrator
     app_instance = current_app._get_current_object()
 
-    def run_pipeline_bg(app_obj, candidate_id, path):
+    def run_pipeline_bg(app_obj, candidate_id, path, job_id):
         with app_obj.app_context():
             orchestrator_app = build_master_orchestrator()
+            # Load company context from DB
+            try:
+                from app.models.database import Job, Company
+                j = Job.query.get(job_id)
+                company = Company.query.get(j.company_id) if j else None
+                cco = company.cco if company else None
+                ctx = cco.context_json if cco else {}
+                company_context = {
+                    "name": company.name if company else "Unknown",
+                    "industry": company.industry or "Tech",
+                    **(ctx or {}),
+                }
+            except Exception as e:
+                print(f"[PIPELINE] Could not load company context: {e}")
+                company_context = {}
+
             initial_state = {
                 "candidate_id": candidate_id,
                 "file_path": path,
-                "company_context": {},
+                "company_context": company_context,
                 "agent_config": {},
                 "parsed_profile": None,
                 "normalized_skills": None,
@@ -102,10 +118,22 @@ def _handle_upload(user, job):
             }
             try:
                 orchestrator_app.invoke(initial_state)
+                print(f"[PIPELINE] Candidate {candidate_id} pipeline completed successfully.")
             except Exception as e:
-                print(f"[ORCHESTRATOR ERROR] Thread failed: {e}")
+                print(f"[ORCHESTRATOR ERROR] Thread failed for candidate {candidate_id}: {e}")
+                import traceback
+                traceback.print_exc()
+                # Mark the candidate as errored so frontend stops polling
+                try:
+                    from app.models.database import Candidate
+                    c = Candidate.query.get(candidate_id)
+                    if c and c.status not in ('shortlisted', 'screened', 'rejected'):
+                        c.status = 'error'
+                        db.session.commit()
+                except Exception as db_err:
+                    print(f"[PIPELINE] Could not mark error status: {db_err}")
 
-    threading.Thread(target=run_pipeline_bg, args=(app_instance, candidate.id, file_path)).start()
+    threading.Thread(target=run_pipeline_bg, args=(app_instance, candidate.id, file_path, job.id)).start()
 
     return jsonify({
         "message": "Resume uploaded. Processing will begin shortly.",
@@ -132,9 +160,39 @@ def list_candidates(job_id):
 
 @resume_bp.route("/candidate/<int:candidate_id>", methods=["GET"])
 def get_candidate(candidate_id):
-    """Get a specific candidate's full profile."""
+    """Get a specific candidate's full profile including match results."""
     candidate = Candidate.query.get(candidate_id)
     if not candidate:
         return jsonify({"error": "Candidate not found"}), 404
 
-    return jsonify({"candidate": candidate.to_dict()}), 200
+    data = candidate.to_dict()
+
+    # Parse match_explanation back into structured fields for the frontend
+    if candidate.match_explanation:
+        lines = candidate.match_explanation.split("\n\n")
+        parsed_match = {}
+        for line in lines:
+            l_upper = line.upper()
+            if l_upper.startswith("SUMMARY:"):
+                parsed_match["summary"] = line[len("SUMMARY:"):].strip()
+            elif l_upper.startswith("STRENGTHS:"):
+                val = line[len("STRENGTHS:"):].strip()
+                parsed_match["strengths"] = [s.strip() for s in val.split(",") if s.strip()]
+            elif l_upper.startswith("GAPS:"):
+                val = line[len("GAPS:"):].strip()
+                parsed_match["missing_skills"] = [s.strip() for s in val.split(",") if s.strip()]
+            elif l_upper.startswith("RECOMMENDATION:"):
+                parsed_match["recommendation"] = line[len("RECOMMENDATION:"):].strip()
+            elif l_upper.startswith("REASONING:"):
+                parsed_match["reasoning"] = line[len("REASONING:"):].strip()
+        
+        # Map legacy or fallback names
+        if "missing_skills" in parsed_match:
+            parsed_match["gaps"] = parsed_match["missing_skills"]
+        
+        parsed_match["match_percentage"] = candidate.match_score or 0
+        data["match_analysis"] = parsed_match
+    else:
+        data["match_analysis"] = None
+
+    return jsonify({"candidate": data}), 200

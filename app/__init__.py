@@ -12,6 +12,7 @@ from flask_migrate import Migrate
 from flask_login import LoginManager
 from flask_cors import CORS
 from flask_bcrypt import Bcrypt
+from flasgger import Swagger
 
 from config import config_by_name
 
@@ -20,6 +21,48 @@ db = SQLAlchemy()
 migrate = Migrate()
 login_manager = LoginManager()
 bcrypt = Bcrypt()
+
+# ── Swagger / OpenAPI template ──
+SWAGGER_TEMPLATE = {
+    "swagger": "2.0",
+    "info": {
+        "title": "HireSync Developer API",
+        "description": (
+            "## HireSync Third-Party API\n"
+            "Integrate AI-powered resume parsing and candidate matching into any product.\n\n"
+            "**Authentication**: Pass your key in the `x-api-key` header.\n\n"
+            "Get your free API key at [localhost:3000 → API page](http://localhost:3000)."
+        ),
+        "version": "1.0.0",
+        "contact": {"email": "api@hiresync.app"},
+    },
+    "securityDefinitions": {
+        "ApiKeyAuth": {
+            "type": "apiKey",
+            "name": "x-api-key",
+            "in": "header",
+            "description": "Your HireSync API key (starts with hs_).",
+        }
+    },
+    "host": "localhost:5000",
+    "basePath": "/api/v1",
+    "schemes": ["http"],
+}
+
+SWAGGER_CONFIG = {
+    "headers": [],
+    "specs": [
+        {
+            "endpoint": "apispec",
+            "route": "/apispec.json",
+            "rule_filter": lambda rule: rule.rule.startswith("/api/v1"),
+            "model_filter": lambda tag: True,
+        }
+    ],
+    "static_url_path": "/flasgger_static",
+    "swagger_ui": True,
+    "specs_route": "/api/docs/",
+}
 
 
 def create_app(config_name: str = "development") -> Flask:
@@ -34,6 +77,9 @@ def create_app(config_name: str = "development") -> Flask:
     login_manager.init_app(app)
     bcrypt.init_app(app)
     CORS(app, supports_credentials=True, resources={r"/api/*": {"origins": ["http://localhost:3000", "http://127.0.0.1:3000"]}})
+
+    # ── Swagger UI ──
+    Swagger(app, template=SWAGGER_TEMPLATE, config=SWAGGER_CONFIG)
 
     # ── Flask-Login config ──
     login_manager.session_protection = "strong"
@@ -56,11 +102,15 @@ def create_app(config_name: str = "development") -> Flask:
     from app.api.company import company_bp
     from app.api.jobs import jobs_bp
     from app.api.resume import resume_bp
+    from app.api.keys import keys_bp
+    from app.api.external import external_bp
 
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(company_bp, url_prefix="/api/company")
     app.register_blueprint(jobs_bp, url_prefix="/api/jobs")
     app.register_blueprint(resume_bp, url_prefix="/api/resume")
+    app.register_blueprint(keys_bp, url_prefix="/api/keys")       # key management (session-auth)
+    app.register_blueprint(external_bp, url_prefix="/api/v1")     # third-party API (api-key-auth)
 
     # ── Register auth middleware ──
     from app.middleware import register_auth_middleware

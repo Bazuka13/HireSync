@@ -30,6 +30,7 @@ class User(UserMixin, db.Model):
     # ── Relationships ──
     company_id = db.Column(db.Integer, db.ForeignKey("companies.id"), nullable=True)
     company = db.relationship("Company", back_populates="members")
+    api_keys = db.relationship("ApiKey", back_populates="user", lazy="dynamic", cascade="all, delete-orphan")
 
     def to_dict(self):
         return {
@@ -149,4 +150,27 @@ class Candidate(db.Model):
             "skills": self.skills,
             "parsed_data": self.parsed_data,
             "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class ApiKey(db.Model):
+    """Third-party developer API key (Stripe-style, prefixed hs_)."""
+    __tablename__ = "api_keys"
+
+    id = db.Column(db.Integer, primary_key=True)
+    key_string = db.Column(db.String(120), unique=True, index=True, nullable=False)
+    name = db.Column(db.String(80), nullable=False, default="Production Key")
+    created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False)
+
+    # ── Relationships ──
+    user = db.relationship("User", back_populates="api_keys")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "name": self.name,
+            "preview": self.key_string[:7] + "..." + self.key_string[-4:],
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "user_id": self.user_id,
         }

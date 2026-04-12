@@ -3,10 +3,6 @@
 from typing import TypedDict, Optional, Dict, Any
 from langgraph.graph import StateGraph, END
 
-# ==========================================
-# 1. IMPORT SUB-AGENTS FROM NEW DIRECTORY
-# ==========================================
-# We import directly from your new agents folder structure
 from app.core.agents.parsing import build_agent_1_graph
 import time
 
@@ -26,38 +22,46 @@ class MasterState(TypedDict):
     
     # Outputs from the Agents
     parsed_profile: Optional[dict]      
-    normalized_skills: Optional[dict]   
+    normalized_skills: Optional[list]   
     match_results: Optional[dict]       
     
     # Pipeline Tracking
     error: Optional[str]
     current_status: str
 
+
 # ==========================================
-# 3. DEFINE THE NODES (THE ROUTING LOGIC)
+# 3. DEFINE THE NODES
 # ==========================================
 def initialize_pipeline_node(state: MasterState):
     print(f"\n[ORCHESTRATOR] STARTING PIPELINE FOR CANDIDATE: {state['candidate_id']}")
-    
-    # Update status to INITIALIZING
     try:
         from app import db
-        from app.models.database import Candidate
-        import time
+        from app.models.database import Candidate, Job, Company
         candidate = Candidate.query.get(state["candidate_id"])
         if candidate:
             candidate.status = "INITIALIZING"
             db.session.commit()
-    except Exception:
-        pass
-    
+            # Load company context from DB if not injected
+            job = Job.query.get(candidate.job_id)
+            if job:
+                company = Company.query.get(job.company_id)
+                cco = company.cco if company else None
+                ctx = cco.context_json if cco else {}
+                enriched_context = {
+                    "name": company.name if company else "Unknown",
+                    "industry": company.industry if company else "Tech",
+                    **(ctx or {}),
+                }
+                return {"current_status": "INITIALIZING", "company_context": enriched_context}
+    except Exception as e:
+        print(f"[ORCHESTRATOR] Init warning: {e}")
     return {"current_status": "INITIALIZING"}
 
 
 def run_parsing_agent_node(state: MasterState):
     print(f"[ORCHESTRATOR] -> Handing over to Agent 1 (Parsing)...")
     
-    # Isolate state for Agent 1
     agent_1_initial_state = {
         "file_path": state["file_path"],
         "raw_text": "",
@@ -65,7 +69,6 @@ def run_parsing_agent_node(state: MasterState):
         "error": ""
     }
     
-    # Update status to PARSING
     try:
         from app import db
         from app.models.database import Candidate
@@ -76,13 +79,10 @@ def run_parsing_agent_node(state: MasterState):
     except Exception:
         pass
     
-    # Execute the sub-graph
     result = parser_subgraph.invoke(agent_1_initial_state)
     
     if result.get("error"):
         print(f"[ORCHESTRATOR] [ERROR] Agent 1 Failed: {result['error']}")
-        
-        # Log failure logic here if needed (via fallback or outside Node)
         try:
             from app import db
             from app.models.database import Candidate
@@ -91,13 +91,11 @@ def run_parsing_agent_node(state: MasterState):
                 candidate.status = "error"
                 db.session.commit()
         except RuntimeError:
-            pass # Testing without app context
-            
+            pass
         return {"error": result["error"], "current_status": "FAILED_AT_PARSING"}
         
     print(f"[ORCHESTRATOR] [OK] Agent 1 Parsing Successful!")
     
-    # Update status to NORMALIZING (Stub progress)
     try:
         from app import db
         from app.models.database import Candidate
@@ -109,9 +107,9 @@ def run_parsing_agent_node(state: MasterState):
             candidate.email = personal_info.get("contact")
             candidate.location = personal_info.get("location")
             candidate.parsed_data = parsed
-            candidate.status = "EXTRACTING_DATA" # Intermediate step
+            candidate.status = "EXTRACTING_DATA"
             db.session.commit()
-            time.sleep(1.2) # UI Visibility
+            time.sleep(1.2)
     except Exception:
         pass
 
@@ -120,15 +118,13 @@ def run_parsing_agent_node(state: MasterState):
         "current_status": "PARSING_COMPLETE"
     }
 
+
 def run_normalization_agent_node(state: MasterState):
     print(f"[ORCHESTRATOR] -> Handing over to Agent 2 (Normalization)...")
     
     from app.core.agents.normalization import run_normalization_agent_node as agent_2_logic
-    
-    # Execute the agent logic
     result = agent_2_logic(state)
     
-    # Update status and save results to PostgreSQL
     try:
         from app import db
         from app.models.database import Candidate
@@ -136,19 +132,95 @@ def run_normalization_agent_node(state: MasterState):
         if candidate:
             candidate.status = "NORMALIZING"
             db.session.commit()
-            
-            # Save the tags to Candidate.skills as requested
             candidate.skills = result["normalized_skills"]
-            candidate.status = "MATCHING_READY" # Moving to next stage
+            # Set to MATCHING so frontend knows Agent 3 is starting
+            candidate.status = "MATCHING"
             db.session.commit()
-            print(f"[ORCHESTRATOR] Successfully synced {len(candidate.skills)} skills to PostgreSQL.")
+            print(f"[ORCHESTRATOR] Agent 2 Done. Synced {len(candidate.skills)} skills. Moving to Agent 3...")
     except Exception as e:
-        print(f"[ORCHESTRATOR] Database update failed: {e}")
+        print(f"[ORCHESTRATOR] Normalization DB update failed: {e}")
 
     return {
         "normalized_skills": result["normalized_skills"],
-        "current_status": "NORMALIZATION_COMPLETE"
+        "current_status": "MATCHING"
     }
+
+
+def run_matching_agent_node(state: MasterState):
+    print(f"[ORCHESTRATOR] -> Handing over to Agent 3 (Matching)...")
+
+    try:
+        from app import db
+        from app.models.database import Candidate
+        candidate = Candidate.query.get(state["candidate_id"])
+        if candidate:
+            candidate.status = "MATCHING"
+            db.session.commit()
+    except Exception:
+        pass
+
+    try:
+        from app.core.agents.matching import run_match_agent_node
+        result = run_match_agent_node(state)
+        match_data = result.get("match_results", {})
+    except Exception as e:
+        print(f"[ORCHESTRATOR] Agent 3 CRITICAL FAILURE: {e}")
+        match_data = {
+            "match_percentage": 0,
+            "summary": "AI Matching failed due to a system error.",
+            "recommendation": "MAYBE",
+            "reasoning": f"Critical Error in Match Agent: {str(e)}"
+        }
+
+    # Persist results to PostgreSQL
+    try:
+        from app import db
+        from app.models.database import Candidate
+        candidate = Candidate.query.get(state["candidate_id"])
+        if candidate:
+            candidate.match_score = match_data.get("match_percentage", match_data.get("vector_score", 0))
+
+            # Build full explanation string for DB
+            explanation_parts = []
+            if match_data.get("summary"):
+                explanation_parts.append(f"SUMMARY: {match_data['summary']}")
+            if match_data.get("strengths"):
+                explanation_parts.append(f"STRENGTHS: {', '.join(match_data['strengths'])}")
+            if match_data.get("missing_skills"):
+                explanation_parts.append(f"GAPS: {', '.join(match_data['missing_skills'])}")
+            if match_data.get("recommendation"):
+                explanation_parts.append(f"RECOMMENDATION: {match_data['recommendation']}")
+            if match_data.get("reasoning"):
+                explanation_parts.append(f"REASONING: {match_data['reasoning']}")
+            
+            candidate.match_explanation = "\n\n".join(explanation_parts)
+
+            # Move to terminal status based on score
+            score = candidate.match_score or 0
+            if score >= 75:
+                candidate.status = "shortlisted"
+            elif score >= 40:
+                candidate.status = "screened"
+            else:
+                candidate.status = "rejected"
+            
+            db.session.commit()
+            print(f"[ORCHESTRATOR] Agent 3 Persistence Done. Final Status: {candidate.status}")
+    except Exception as e:
+        print(f"[ORCHESTRATOR] Matching DB final save failed: {e}")
+        try:
+            from app import db
+            candidate = Candidate.query.get(state["candidate_id"])
+            if candidate:
+                candidate.status = "COMPLETED" # Fallback status
+                db.session.commit()
+        except: pass
+
+    return {
+        "match_results": match_data,
+        "current_status": "COMPLETED"
+    }
+
 
 # ==========================================
 # 4. BUILD THE MASTER GRAPH
@@ -156,16 +228,14 @@ def run_normalization_agent_node(state: MasterState):
 def build_master_orchestrator():
     workflow = StateGraph(MasterState)
     
-    # Add Nodes
     workflow.add_node("Initialize", initialize_pipeline_node)
     workflow.add_node("Agent_1_Parsing", run_parsing_agent_node)
     workflow.add_node("Agent_2_Normalizing", run_normalization_agent_node)
+    workflow.add_node("Agent_3_Matching", run_matching_agent_node)
     
-    # Define Edges
     workflow.set_entry_point("Initialize")
     workflow.add_edge("Initialize", "Agent_1_Parsing")
     
-    # Conditional routing: If Agent 1 fails, stop. Otherwise, go to Agent 2.
     def check_parsing_status(state: MasterState):
         if state.get("error"):
             return "end"
@@ -174,59 +244,10 @@ def build_master_orchestrator():
     workflow.add_conditional_edges(
         "Agent_1_Parsing",
         check_parsing_status,
-        {
-            "continue": "Agent_2_Normalizing", 
-            "end": END
-        }
+        {"continue": "Agent_2_Normalizing", "end": END}
     )
     
-    # End the pipeline after Agent 2 (until we build Agent 3)
-    workflow.add_edge("Agent_2_Normalizing", END)
+    workflow.add_edge("Agent_2_Normalizing", "Agent_3_Matching")
+    workflow.add_edge("Agent_3_Matching", END)
     
     return workflow.compile()
-
-
-# ==========================================
-# 5. STANDALONE TESTING LOGIC
-# ==========================================
-if __name__ == "__main__":
-    # Ensure this points to a valid test file relative to where you run the script
-    TEST_FILE = "tests/resumetest2.pdf"
-    
-    mock_company_context = {
-        "industry": "Tech",
-        "type": "Scale-up",
-        "dealbreakers": ["No relevant degree", "Less than 1 year experience"],
-        "priorities": ["Technical Skills", "Cultural Fit"]
-    }
-    
-    mock_agent_config = {
-        "parsing_agent": {"model_tier": "fast"},
-        "normalization_agent": {"threshold": 0.70}
-    }
-    
-    app_graph = build_master_orchestrator()
-    
-    initial_state = {
-        "candidate_id": 999, # Dummy ID
-        "file_path": TEST_FILE,
-        "company_context": mock_company_context,
-        "agent_config": mock_agent_config,
-        "parsed_profile": None,
-        "normalized_skills": None,
-        "match_results": None,
-        "error": None,
-        "current_status": "QUEUED"
-    }
-    
-    final_state = app_graph.invoke(initial_state)
-    
-    import json
-    print("\n" + "="*50)
-    print(f"FINAL PIPELINE STATUS: {final_state['current_status']}")
-    print("="*50)
-    print("\n[PARSED PROFILE OUTPUT:]")
-    if final_state.get('parsed_profile'):
-        print(json.dumps(final_state['parsed_profile'], indent=2))
-    else:
-        print("No parsed profile found.")

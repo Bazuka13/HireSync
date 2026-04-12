@@ -11,6 +11,7 @@ import LoginPage from "./components/LoginPage/LoginPage";
 import CompanyContextOnboarding from "./components/CompanyContextOnboarding/CompanyContextOnboarding";
 import FeaturesPage from "./components/FeaturesPage/FeaturesPage";
 import APIPage from "./components/APIPage/APIPage";
+import AgentConfigurationPage from "./components/AgentConfigurationPage/AgentConfigurationPage";
 import PricingPage from "./components/PricingPage/PricingPage";
 import HowItWorksPage from "./components/HowItWorksPage/HowItWorksPage";
 import Footer from "./components/Footer/Footer";
@@ -113,7 +114,9 @@ export default function App() {
               onComplete={() => setCurrentPage('dashboard')} 
             />
           ) : currentPage === 'api' ? (
-            <APIPage key="api" />
+            <APIPage key="api" currentUser={currentUser} />
+          ) : currentPage === 'agents' ? (
+            <AgentConfigurationPage key="agents" />
           ) : currentPage === 'pricing' ? (
             <PricingPage key="pricing" />
           ) : currentPage === 'how-it-works' ? (
