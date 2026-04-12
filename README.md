@@ -90,3 +90,67 @@ resume-intelligence/
     ├── run.py                # Backend entry point
     ├── requirements.txt
     └── .env                  # Environment Variables
+
+
+### 🚀 Getting Started (Local Development)
+1. Clone the Repository
+Bash
+git clone [https://github.com/yourusername/resume-intelligence.git](https://github.com/yourusername/resume-intelligence.git)
+cd resume-intelligence
+2. Backend Setup
+Bash
+cd backend
+python -m venv venv
+source venv/bin/activate  # On Windows use `venv\Scripts\activate`
+pip install -r requirements.txt
+Environment Variables (backend/.env):
+Create a .env file in the backend directory and configure your keys:
+
+Code snippet
+GEMINI_API_KEY=your_google_gemini_key
+DATABASE_URL=sqlite+libsql://your-database.turso.io
+SECRET_KEY=super_secret_flask_session_key
+Run the Server:
+
+Bash
+python run.py
+# Server runs on http://localhost:5000
+3. Frontend Setup
+Bash
+cd ../frontend
+npm install
+npm start
+# React app runs on http://localhost:3000
+📖 API Documentation & External Usage
+We provide a fully interactive Swagger UI for developers to test our B2B endpoints.
+
+Start the Flask server.
+
+Navigate to http://localhost:5000/apidocs.
+
+Use the React Developer Dashboard to generate a new API Key.
+
+Click the Authorize padlock in Swagger, paste your generated key, and test the endpoints securely in your browser.
+
+Example: Calling the API via Python
+External developers can easily hit our endpoints by passing their generated key in the x-api-key header and providing a webhook_url to catch the async payload.
+
+Python
+import requests
+
+url = "http://localhost:5000/api/v1/parse/batch"
+headers = {
+    "x-api-key": "sk_live_your_generated_key_here"
+}
+files = [
+    ('resumes', open('candidate1.pdf', 'rb')),
+    ('resumes', open('candidate2.pdf', 'rb'))
+]
+data = {
+    "webhook_url": "[https://webhook.site/your-unique-url](https://webhook.site/your-unique-url)"
+}
+
+response = requests.post(url, headers=headers, files=files, data=data)
+print(response.json()) 
+# Instantly Returns: {"status": "processing", "job_id": "job_123"}
+# The final parsed JSON will be POSTed to the webhook_url when AI processing finishes.
