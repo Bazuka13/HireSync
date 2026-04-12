@@ -766,16 +766,16 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
 
                     <div className="flex items-center gap-2 flex-shrink-0">
                       <button
-                        className="w-7 h-7 flex items-center justify-center nm-button !p-0 rounded-lg text-muted hover:text-accent transition-colors"
+                        className="w-9 h-9 flex items-center justify-center nm-well !p-0 rounded-xl text-muted hover:text-accent transition-all group/thumb"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <ThumbsUp className="w-3.5 h-3.5" />
+                        <ThumbsUp className="w-4 h-4" />
                       </button>
                       <button
-                        className="w-7 h-7 flex items-center justify-center nm-button !p-0 rounded-lg text-muted hover:text-red-500 transition-colors"
+                        className="w-9 h-9 flex items-center justify-center nm-well !p-0 rounded-xl text-muted hover:text-red-500 transition-all group/thumb"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <ThumbsDown className="w-3.5 h-3.5" />
+                        <ThumbsDown className="w-4 h-4" />
                       </button>
                       <ChevronRight className="w-4 h-4 text-muted group-hover:text-accent transition-colors" />
                     </div>
