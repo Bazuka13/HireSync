@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { Search, FileText, Gavel, TrendingUp, Webhook } from "lucide-react";
+import { Search, FileText, History, TrendingUp, Webhook } from "lucide-react";
 
 const FeaturesSummary = () => {
   const features = [
@@ -19,9 +19,9 @@ const FeaturesSummary = () => {
       icon: Search
     },
     {
-      title: "Bias Mitigation",
-      desc: "Anonymized screening protocols ensure a fair and diverse hiring process for every role.",
-      icon: Gavel
+      title: "Experience Audit",
+      desc: "Logic-driven seniority adjustment that filters for real-world impact over simple tenure metrics.",
+      icon: History
     },
     {
       title: "Velocity Insights",

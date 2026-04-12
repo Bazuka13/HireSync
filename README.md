@@ -1,7 +1,5 @@
-# 🌌 HireSync: Enterprise Talent Intelligence Swarm
-
 <div align="center">
-  <img src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" width="100%" alt="HireSync Banner" />
+  <img src="./hiresync_banner.png" width="100%" alt="HireSync Banner" />
   <p><i>Beyond Parsing. Towards Truth.</i></p>
   
   [![Python](https://img.shields.io/badge/Python-3.10%2B-blue?style=for-the-badge&logo=python)](https://www.python.org/)

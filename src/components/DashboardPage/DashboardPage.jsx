@@ -427,7 +427,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
         aiInsights: {
           strengths: matchData.strengths || [],
           gaps: matchData.missing_skills || matchData.gaps || [],
-          biasReport: full.bias_report || 'No bias report available.',
+
           matchExplanation: matchData.summary || matchData.reasoning || '—',
           recommendation: matchData.recommendation || '—',
         }
@@ -515,7 +515,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                   <div className="space-y-4">
                     {[
                       { title: "High Match Found", desc: "Elena Rodriguez matches 91% for AI Engineer", time: "2m ago", icon: Sparkles, color: "text-accent" },
-                      { title: "Bias Report Ready", desc: "Weekly diversity audit is now available", time: "1h ago", icon: Gavel, color: "text-accent-secondary" },
+
                       { title: "Parsing Complete", desc: "50 resumes processed from LinkedIn Ingest", time: "3h ago", icon: CheckCircle2, color: "text-accent" }
                     ].map((n, i) => (
                       <div key={i} className="flex gap-4 p-3 nm-inset hover:shadow-inset-deep rounded-xl transition-all cursor-pointer group">

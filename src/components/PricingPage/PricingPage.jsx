@@ -39,7 +39,7 @@ const PricingPage = () => (
           price: "$199",
           period: "/mo",
           desc: "Advanced intelligence for growing teams.",
-          features: ["1,000 Resumes / mo", "Full Agent Orchestration", "Priority Support", "Custom Webhooks", "Bias Detection"],
+          features: ["1,000 Resumes / mo", "Full Agent Orchestration", "Priority Support", "Custom Webhooks"],
           icon: Sparkles,
           color: "text-accent",
           popular: true

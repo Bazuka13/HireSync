@@ -110,12 +110,12 @@ const FeaturesPage = () => (
             ]
           },
           {
-            title: "Bias Detection",
-            icon: Scale,
+            title: "Experience Auditor",
+            icon: History,
             features: [
-              "Real-time fairness checks for matching logic.",
-              "Automated audit reports for compliance teams.",
-              "Diversity health statistics and trend monitoring."
+              "Seniority validation based on company scale.",
+              "Tenure-weighted achievement analysis.",
+              "Adjusted seniority logic for specialized roles."
             ],
             fullWidth: true
           }
@@ -180,7 +180,7 @@ const FeaturesPage = () => (
         {[
           { title: "Explainable Match Scores", icon: Eye, desc: "Every percentage score comes with a natural language breakdown of exactly why the candidate was ranked. No guessing games." },
           { title: "Full Audit Log", icon: History, desc: "Comprehensive historical data of every automated decision, including the specific agent versions and parameters used at the time." },
-          { title: "Bias Reports", icon: ClipboardList, desc: "Downloadable documentation proving non-discriminatory matching, ready for legal and HR compliance audits." }
+
         ].map((item, i) => (
           <div key={i} className="flex items-center gap-10 p-10 nm-card">
             <div className="flex-shrink-0 w-20 h-20 rounded-full nm-well flex items-center justify-center text-accent-secondary">

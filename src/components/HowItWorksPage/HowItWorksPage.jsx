@@ -38,7 +38,7 @@ const HowItWorksPage = () => (
           {
             step: "Phase 3: Decisioning",
             title: "Agentic Validation",
-            desc: "Specialized validation agents debate candidate viability. One focuses on technical fit, another on culture, and a third ensures bias mitigation.",
+            desc: "Specialized validation agents debate candidate viability. One focuses on technical fit, another on seniority, and a third ensures integrity audit.",
             icon: Workflow
           },
           {

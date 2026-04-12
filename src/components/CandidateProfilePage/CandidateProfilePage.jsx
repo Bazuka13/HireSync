@@ -150,23 +150,7 @@ const CandidateProfilePage = ({ candidate, onBack }) => (
           </div>
         </div>
 
-        <div className="nm-card rounded-[3rem] p-10 relative overflow-hidden">
-          <h3 className="text-xs font-black text-foreground uppercase tracking-widest mb-10 flex items-center gap-3">
-            <Scale className="w-5 h-5 text-accent-secondary" />
-            Bias & Fairness Audit
-          </h3>
-          <div className="flex items-start gap-6 p-8 nm-well rounded-[2rem] border border-accent-secondary/5">
-            <div className="w-12 h-12 rounded-xl nm-card flex items-center justify-center flex-shrink-0">
-              <CheckCircle2 className="w-6 h-6 text-accent-secondary" />
-            </div>
-            <div>
-              <p className="text-base text-muted leading-relaxed font-bold">
-                {candidate.aiInsights.biasReport}
-              </p>
-              <button className="mt-6 text-xs font-black text-accent-secondary uppercase tracking-widest hover:underline">Download Full Audit Log</button>
-            </div>
-          </div>
-        </div>
+
       </div>
     </div>
   </motion.div>
