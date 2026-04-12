@@ -31,6 +31,7 @@ class User(UserMixin, db.Model):
     company_id = db.Column(db.Integer, db.ForeignKey("companies.id"), nullable=True)
     company = db.relationship("Company", back_populates="members")
     api_keys = db.relationship("ApiKey", back_populates="user", lazy="dynamic", cascade="all, delete-orphan")
+    agent_configs = db.relationship("AgentConfig", back_populates="user", lazy="dynamic", cascade="all, delete-orphan")
 
     def to_dict(self):
         return {
@@ -127,7 +128,9 @@ class Candidate(db.Model):
     match_score = db.Column(db.Float)
     match_explanation = db.Column(db.Text)
     fraud_score = db.Column(db.Float)
-    fraud_flags = db.Column(db.JSON)
+    fraud_flags = db.Column(db.JSON)      # Agent 5: list of fraud indicator strings
+    fraud_analysis = db.Column(db.JSON)   # Agent 5: full fraud report {risk_level, indicators, confidence}
+    experience_analysis = db.Column(db.JSON)  # Agent 4: {calculated_years, adjusted_seniority, contextual_fit, red_flags}
     bias_report = db.Column(db.Text)
     status = db.Column(db.String(30), default="pending")  # pending | screened | shortlisted | rejected
     is_vectorized = db.Column(db.Boolean, default=False)
@@ -144,6 +147,8 @@ class Candidate(db.Model):
             "match_score": self.match_score,
             "match_explanation": self.match_explanation,
             "fraud_score": self.fraud_score,
+            "fraud_analysis": self.fraud_analysis,
+            "experience_analysis": self.experience_analysis,
             "bias_report": self.bias_report,
             "status": self.status,
             "is_vectorized": self.is_vectorized,
@@ -173,4 +178,37 @@ class ApiKey(db.Model):
             "preview": self.key_string[:7] + "..." + self.key_string[-4:],
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "user_id": self.user_id,
+        }
+
+
+class AgentConfig(db.Model):
+    """Per-user model tier configuration for each AI agent."""
+    __tablename__ = "agent_configs"
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id"), nullable=False, index=True)
+    agent_name = db.Column(db.String(50), nullable=False)   # e.g. "parsing_agent"
+    model_tier = db.Column(db.String(20), default="fast")   # fast | balanced | precision
+    updated_at = db.Column(
+        db.DateTime,
+        default=lambda: datetime.now(timezone.utc),
+        onupdate=lambda: datetime.now(timezone.utc),
+    )
+
+    user = db.relationship("User", back_populates="agent_configs")
+
+    # Canonical defaults — used when no DB row exists for a user
+    DEFAULT_CONFIG = {
+        "parsing_agent":       {"model_tier": "fast"},
+        "normalization_agent": {"model_tier": "fast"},
+        "matching_agent":      {"model_tier": "balanced"},
+        "experience_agent":    {"model_tier": "balanced"},
+        "fraud_agent":         {"model_tier": "fast"},
+    }
+
+    def to_dict(self):
+        return {
+            "agent_name": self.agent_name,
+            "model_tier": self.model_tier,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }

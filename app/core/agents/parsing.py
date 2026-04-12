@@ -11,10 +11,10 @@ import docx
 from dotenv import load_dotenv
 from typing import TypedDict, cast, List, Optional
 from langgraph.graph import StateGraph, END
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
+from app.core.llm_factory import get_llm_for_agent
 
 # 1. Load Environment Variables
 load_dotenv()
@@ -93,6 +93,15 @@ class Agent1State(TypedDict):
     error: str
 
 
+# Module-level model tier -- set by the orchestrator before invoking this sub-graph
+_current_model_tier = "fast"
+
+def set_parsing_model_tier(tier: str):
+    """Called by the orchestrator to inject agent_config into this sub-graph."""
+    global _current_model_tier
+    _current_model_tier = tier or "fast"
+
+
 def read_file_node(state: Agent1State):
     """Node 1: Extracts text from the file."""
     print("-> Extracting text from file...")
@@ -110,8 +119,8 @@ def parse_with_llm_node(state: Agent1State):
         
     print("-> Parsing text with LLM...")
     
-    # 1. Initialize the LLM
-    llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0)
+    # 1. Initialize the LLM via factory (tier injected by orchestrator)
+    llm = get_llm_for_agent(model_tier=_current_model_tier, temperature=0)
     
     # 2. Set up the explicit parser tied to our Schema
     parser = JsonOutputParser(pydantic_object=ResumeSchema)

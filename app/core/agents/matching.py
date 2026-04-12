@@ -9,11 +9,11 @@ Scores candidates against a Job Description using:
 import json
 import numpy as np
 from chromadb.utils import embedding_functions
-from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
 from pydantic import BaseModel, Field
 from typing import List, Optional
+from app.core.llm_factory import get_llm_for_agent
 
 # ── Embedding function (same as Agent 2) ──
 ef = embedding_functions.DefaultEmbeddingFunction()
@@ -60,13 +60,14 @@ def run_llm_gap_analysis(
     job_title: str,
     job_description: str,
     company_context: dict,
-    vector_score: float
+    vector_score: float,
+    model_tier: str = "balanced",
 ) -> dict:
     """
     LLM-powered gap analysis: explains the score and gives a hiring recommendation.
     Uses company context to adjust for startup vs enterprise, etc.
     """
-    llm = ChatGroq(model="llama-3.1-8b-instant", temperature=0.3)
+    llm = get_llm_for_agent(model_tier=model_tier, temperature=0.3)
     parser = JsonOutputParser(pydantic_object=MatchReport)
 
     # Build context representation
@@ -188,6 +189,9 @@ def run_match_agent_node(state: dict) -> dict:
     print(f"[AGENT 3] Mathematical Similarity: {round(vector_score * 100, 1)}%")
 
     # ── Step 2: LLM Gap Analysis ──
+    agent_configs = state.get("agent_config") or {}
+    matching_tier = agent_configs.get("matching_agent", {}).get("model_tier", "balanced")
+    print(f"[AGENT 3] Using model tier: '{matching_tier}'")
     try:
         analysis = run_llm_gap_analysis(
             candidate_profile=parsed_profile,
@@ -196,6 +200,7 @@ def run_match_agent_node(state: dict) -> dict:
             job_description=job_description,
             company_context=company_context,
             vector_score=vector_score,
+            model_tier=matching_tier,
         )
         # Override match_percentage with our authoritative vector score
         analysis["match_percentage"] = round(vector_score * 100, 1)

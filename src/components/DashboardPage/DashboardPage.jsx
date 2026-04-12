@@ -1,10 +1,11 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { 
   FileText, Search, Kanban, Sparkles, UserCheck,
   Bell, Upload, TrendingUp, ArrowRight, Zap,
   ThumbsUp, ThumbsDown, CheckCircle2, Clock,
-  Gavel, BarChart3, PieChart, Settings2, MessageSquare
+  Gavel, BarChart3, PieChart, Settings2, MessageSquare, ShieldAlert,
+  X, Plus, ChevronRight, Star
 } from "lucide-react";
 
 
@@ -49,16 +50,27 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
   
   // Processing States
   const [isProcessing, setIsProcessing] = useState(false);
-  const [processingStatus, setProcessingStatus] = useState("INITIALIZING"); // raw DB status for logic
-  const [statusLabel, setStatusLabel] = useState('Ready...');               // friendly display label  
+  const [processingStatus, setProcessingStatus] = useState("INITIALIZING");
+  const [statusLabel, setStatusLabel] = useState('Ready...');
   const [extractedData, setExtractedData] = useState(null);
   const [matchAnalysis, setMatchAnalysis] = useState(null);
-  const [selectedFile, setSelectedFile] = useState(null);
+  const [experienceAnalysis, setExperienceAnalysis] = useState(null);
+  const [fraudAnalysis, setFraudAnalysis] = useState(null);
+  // Multi-file queue
+  const [selectedFiles, setSelectedFiles] = useState([]);   // array of File objects
+  const [uploadQueue, setUploadQueue] = useState([]);        // [{file, status, candidateId}]
+  const [currentFileIndex, setCurrentFileIndex] = useState(0);
+  const [currentBatchResults, setCurrentBatchResults] = useState([]); // Array of full candidate objects
+  const [selectedIndex, setSelectedIndex] = useState(0);             // Which result are we viewing?
+  const [isDragging, setIsDragging] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [jobId, setJobId] = useState(null);
 
-  // Ref to track the polling interval — this survives re-renders and ensures
-  // we NEVER leak intervals even during Vite HMR hot reloads.
+  // Top Candidates — fetched from API
+  const [topCandidates, setTopCandidates] = useState([]);
+  const [topCandidatesLoading, setTopCandidatesLoading] = useState(true);
+
+  // Ref to track the polling interval
   const pollIntervalRef = useRef(null);
   const fileInputRef = useRef(null);
 
@@ -86,10 +98,58 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
     }
   };
 
-  // Fetch a job ID on mount
+  // Fetch top candidates from all jobs (sorted by match_score desc)
+  const fetchTopCandidates = useCallback(async () => {
+    try {
+      setTopCandidatesLoading(true);
+      const jobsRes = await fetch('/api/jobs/', { credentials: 'include' });
+      const jobsData = await jobsRes.json();
+      const allJobs = jobsData.jobs || [];
+
+      // Fetch candidates for each job in parallel
+      const allCandidates = [];
+      await Promise.all(
+        allJobs.slice(0, 10).map(async (job) => {
+          try {
+            const cRes = await fetch(`/api/resume/candidates/${job.id}`, { credentials: 'include' });
+            if (!cRes.ok) return;
+            const cData = await cRes.json();
+            (cData.candidates || []).forEach(c => {
+              allCandidates.push({ ...c, jobTitle: job.title });
+            });
+          } catch {}
+        })
+      );
+
+      // Sort by match_score desc, take top 5 with a real score
+      const sorted = allCandidates
+        .filter(c => c.match_score != null && ['shortlisted','screened','rejected'].includes(c.status))
+        .sort((a, b) => (b.match_score || 0) - (a.match_score || 0))
+        .slice(0, 5);
+
+      setTopCandidates(sorted);
+    } catch (err) {
+      console.error('Failed to fetch top candidates:', err);
+    } finally {
+      setTopCandidatesLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     fetchJobs();
+    fetchTopCandidates();
   }, []);
+
+  // Update detail states when the selected candidate in a batch changes
+  useEffect(() => {
+    const candidate = currentBatchResults[selectedIndex];
+    if (candidate) {
+      setExtractedData(candidate.parsed_data || null);
+      setMatchAnalysis(candidate.match_analysis || null);
+      setExperienceAnalysis(candidate.experience_analysis || null);
+      setFraudAnalysis(candidate.fraud_analysis || null);
+    }
+  }, [selectedIndex, currentBatchResults]);
 
   const handleCreateJob = async (e) => {
     e.preventDefault();
@@ -125,13 +185,52 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
     }
   };
 
-  const handleFileChange = (e) => {
-    const file = e.target.files[0];
-    if (file) {
-      setSelectedFile(file);
-      setUploadError("");
+  // ── File helpers ──────────────────────────────────────────────────────────
+  const ALLOWED_EXTS = ['.pdf', '.docx', '.txt'];
+  const isAllowed = (file) => ALLOWED_EXTS.some(ext => file.name.toLowerCase().endsWith(ext));
+
+  const addFiles = useCallback((fileList) => {
+    const valid = Array.from(fileList).filter(isAllowed);
+    if (valid.length === 0) {
+      setUploadError('Only PDF, DOCX, and TXT files are accepted.');
+      return;
     }
+    setUploadError('');
+    setSelectedFiles(prev => {
+      // Avoid duplicates by name
+      const existing = new Set(prev.map(f => f.name));
+      return [...prev, ...valid.filter(f => !existing.has(f.name))];
+    });
+  }, []);
+
+  const removeFile = (idx) => {
+    setSelectedFiles(prev => prev.filter((_, i) => i !== idx));
   };
+
+  const handleFileChange = (e) => {
+    addFiles(e.target.files);
+    e.target.value = '';  // allow re-selecting same file
+  };
+
+  // ── Drag and drop handlers ────────────────────────────────────────────────
+  const handleDragOver = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+  }, []);
+
+  const handleDrop = useCallback((e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragging(false);
+    if (e.dataTransfer.files?.length) addFiles(e.dataTransfer.files);
+  }, [addFiles]);
 
   const stopPolling = () => {
     if (pollIntervalRef.current) {
@@ -140,219 +239,201 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
     }
   };
 
-  const pollStatus = (candidateId) => {
-    // Always clear any existing interval first — prevents double-polling on HMR
+  const pollBatchStatus = (candidateIds) => {
     stopPolling();
-
     let pollCount = 0;
-    const MAX_POLLS = 90; // 3 minutes safety timeout
+    const MAX_POLLS = 100; 
 
     const STATUS_LABELS = {
       'pending':        'Queued...',
-      'INITIALIZING':   'Initializing Agents...',
-      'PARSING':        'Extracting Text...',
-      'EXTRACTING_DATA':'Structuring Content...',
-      'NORMALIZING':    'Normalizing Skills...',
-      'MATCHING':       'AI Match & Gap Analysis...',
-      'MATCHING_READY': 'Finalizing Match...',
-      'COMPLETED':      'Complete!',
+      'UPLOADING':      'Uploading...',
+      'QUEUED':         'Wait...',
+      'INITIALIZING':   'Waking Agents...',
+      'PARSING':        'Extracting...',
+      'EXTRACTING_DATA':'Structuring...',
+      'NORMALIZING':    'Skills Audit...',
+      'MATCHING':       'AI Matching...',
+      'PROFILING':      'Experience...',
+      'AUDITING':       'Final Audit...',
+      'COMPLETED':      'Success!',
       'shortlisted':    'Shortlisted ✓',
       'screened':       'Screened ✓',
       'rejected':       'Analyzed ✓',
+      'error':          'Failed'
     };
 
     pollIntervalRef.current = setInterval(async () => {
       pollCount++;
-
-      // Safety: stop after 3 minutes
       if (pollCount > MAX_POLLS) {
         stopPolling();
-        setUploadError('Processing timed out. The AI agents may be overloaded — please try again.');
+        setUploadError('Batch processing timed out. Please check the dashboard in a few minutes.');
         setIsProcessing(false);
         return;
       }
 
       try {
-        const res = await fetch(`/api/resume/candidate/${candidateId}`, {
-          credentials: 'include'
-        });
-
-        if (!res.ok) {
-          console.error('[Poll] HTTP error:', res.status);
-          stopPolling();
-          setUploadError('Server error while checking status. Please refresh and try again.');
-          setIsProcessing(false);
-          return;
-        }
-
-        const data = await res.json();
-        const candidate = data.candidate;
-        const rawStatus = candidate?.status;
-        const hasMatch = Boolean(candidate?.match_analysis);
-        console.log(`[Poll #${pollCount}] Raw Status: ${rawStatus}`, hasMatch ? '✓ Match Analysis present' : '— No match yet');
-
-        // Update display
-        setProcessingStatus(rawStatus);
-        setStatusLabel(STATUS_LABELS[rawStatus] || rawStatus || 'Processing...');
-
-        const TERMINAL = ['shortlisted', 'screened', 'rejected', 'COMPLETED'];
-        const hasData = candidate?.parsed_data && Object.keys(candidate.parsed_data).length > 0;
-
-        if (TERMINAL.includes(rawStatus) && hasData) {
-          // ✅ Happy path: pipeline completed with data
-          stopPolling();
-          setExtractedData(candidate.parsed_data);
-          if (candidate.match_analysis) {
-            console.log('[Poll] ✓ Match Analysis received:', JSON.stringify(candidate.match_analysis).slice(0, 120) + '...');
-            setMatchAnalysis(candidate.match_analysis);
-          } else {
-            console.warn('[Poll] ⚠ Terminal status but no match_analysis — may still appear if score exists');
+        const updatedBatch = await Promise.all(candidateIds.map(async (id, idx) => {
+          try {
+            const res = await fetch(`/api/resume/candidate/${id}`, { credentials: 'include' });
+            if (!res.ok) return { id, status: 'error' };
+            const data = await res.json();
+            return data.candidate;
+          } catch {
+            return { id, status: 'error' };
           }
-          setIsProcessing(false);
+        }));
 
-        } else if (rawStatus === 'error' || rawStatus === 'FAILED_AT_PARSING') {
-          // ❌ Pipeline error — stop and show message
-          stopPolling();
-          setUploadError('Processing failed. Please check the file and try again.');
-          setIsProcessing(false);
+        setCurrentBatchResults(updatedBatch);
 
-        } else if (hasData && !TERMINAL.includes(rawStatus) && rawStatus !== 'MATCHING' && rawStatus !== 'NORMALIZING' && rawStatus !== 'EXTRACTING_DATA') {
-          // ⚠ Unexpected non-terminal status but data exists — show it anyway
-          stopPolling();
-          setExtractedData(candidate.parsed_data);
-          if (candidate.match_analysis) setMatchAnalysis(candidate.match_analysis);
-          setIsProcessing(false);
+        // Check if EVERYTHING is terminal or if we should keep polling
+        const TERMINAL = ['shortlisted', 'screened', 'rejected', 'COMPLETED', 'error'];
+        const allDone = updatedBatch.every(c => TERMINAL.includes(c.status));
+        
+        // Update the global status for the "Lead" file (the one being polled)
+        const lead = updatedBatch[0] || {};
+        setProcessingStatus(lead.status);
+        setStatusLabel(STATUS_LABELS[lead.status] || lead.status || 'Processing...');
+
+        // If at least the first one is done and has data, we can start showing results
+        const firstHasData = lead.parsed_data && Object.keys(lead.parsed_data).length > 0;
+        if (firstHasData && TERMINAL.includes(lead.status) && isProcessing) {
+          // Initialize viewing the first one
+          setExtractedData(lead.parsed_data);
+          setMatchAnalysis(lead.match_analysis);
+          setExperienceAnalysis(lead.experience_analysis);
+          setFraudAnalysis(lead.fraud_analysis);
+          // But don't setIsProcessing(false) yet if others are still running!
         }
-        // else: INITIALIZING/PARSING/EXTRACTING_DATA/NORMALIZING/MATCHING → keep polling
 
+        if (allDone) {
+          stopPolling();
+          setIsProcessing(false);
+          fetchTopCandidates(); // Refresh dashboard list
+        }
       } catch (err) {
-        console.error('[Poll] Network error:', err);
-        stopPolling();
-        setUploadError('Lost connection to server. Please refresh and try again.');
-        setIsProcessing(false);
+        console.error('[Batch Poll] Error:', err);
       }
-    }, 2500); // poll every 2.5s — gives backend more breathing room
+    }, 3000);
   };
 
+  // ── Upload all queued files sequentially ──────────────────────────────────
   const handleUpload = async () => {
-    if (!selectedFile) {
-      setUploadError('Please select a file first.');
+    console.log("[UPLOAD] handleUpload triggered. Files:", selectedFiles.length);
+    if (selectedFiles.length === 0) {
+      setUploadError('Please add at least one file.');
       return;
     }
-    // Guard: prevent double-upload if already processing
-    if (isProcessing) return;
-
-    // Reset state for fresh upload
-    stopPolling();
-    setIsProcessing(true);
-    setUploadError('');
-    setExtractedData(null);
-    setMatchAnalysis(null);
-    setProcessingStatus('UPLOADING');
-    setStatusLabel('Uploading file...');
-
-    const formData = new FormData();
-    formData.append('file', selectedFile);
+    if (isProcessing) {
+      console.warn("[UPLOAD] Already processing, skipping.");
+      return;
+    }
 
     try {
-      const res = await fetch('/api/resume/upload', {
-        method: 'POST',
-        credentials: 'include',
-        body: formData
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Upload failed');
+      stopPolling();
+      setIsProcessing(true);
+      setUploadError('');
+      setExtractedData(null);
+      setMatchAnalysis(null);
+      setExperienceAnalysis(null);
+      setFraudAnalysis(null);
+      setCurrentBatchResults([]);
 
-      console.log(`[Upload] Candidate created: ${data.candidate_id}. Starting poll...`);
-      setProcessingStatus('QUEUED');
-      setStatusLabel('Queued for processing...');
-      pollStatus(data.candidate_id);
-    } catch (err) {
-      setUploadError(err.message);
+      console.log("[UPLOAD] Initializing queue for files:", selectedFiles.map(f => f.name));
+      const queue = selectedFiles.map(f => ({ file: f, status: 'pending', candidateId: null }));
+      setUploadQueue(queue);
+
+      const candidateIds = [];
+
+      // Parallel upload of all files
+      const uploadPromises = selectedFiles.map(async (file, i) => {
+        const formData = new FormData();
+        formData.append('file', file);
+        try {
+          console.log(`[UPLOAD] Starting fetch for: ${file.name}`);
+          const res = await fetch('/api/resume/upload', {
+            method: 'POST',
+            credentials: 'include',
+            body: formData
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || 'Upload failed');
+          
+          console.log(`[UPLOAD] Success for ${file.name}: Candidate ID ${data.candidate_id}`);
+          queue[i].candidateId = data.candidate_id;
+          queue[i].status = 'processing';
+          setUploadQueue([...queue]);
+          candidateIds.push(data.candidate_id);
+        } catch (err) {
+          queue[i].status = 'error';
+          setUploadQueue([...queue]);
+          console.error(`[UPLOAD] Failed for ${file.name}:`, err);
+        }
+      });
+
+      await Promise.all(uploadPromises);
+
+      console.log("[UPLOAD] All uploads finished. Candidates:", candidateIds);
+
+      if (candidateIds.length > 0) {
+        setProcessingStatus('QUEUED');
+        setStatusLabel('Initializing batch...');
+        pollBatchStatus(candidateIds);
+      } else {
+        setUploadError('All uploads failed. Please check your files.');
+        setIsProcessing(false);
+      }
+    } catch (criticalErr) {
+      console.error("[UPLOAD] Critical crash in handleUpload:", criticalErr);
+      setUploadError("A system error occurred. Please refresh.");
       setIsProcessing(false);
     }
   };
 
-  const candidates = [
-    { 
-      id: "C-1",
-      name: "Sarah Jenkins", 
-      role: "UX Lead", 
-      match: 96, 
-      seed: "sarah",
-      email: "sarah.j@example.com",
-      phone: "+1 (555) 123-4567",
-      location: "San Francisco, CA",
-      experience: [
-        { company: "DesignFlow", role: "Senior Product Designer", period: "2021 - Present", desc: "Led the redesign of the core SaaS platform, increasing user retention by 25%." },
-        { company: "CreativePulse", role: "UX Designer", period: "2018 - 2021", desc: "Developed design systems and conducted extensive user research for mobile applications." }
-      ],
-      skills: [
-        { name: "Figma", level: 95 },
-        { name: "React", level: 80 },
-        { name: "User Research", level: 90 },
-        { name: "Design Systems", level: 95 }
-      ],
-      aiInsights: {
-        strengths: ["Exceptional design system architecture", "Strong user-centric approach", "Proven leadership in high-growth environments"],
-        gaps: ["Limited experience with backend technologies", "Could improve data-driven design metrics"],
-        biasReport: "No significant bias detected. Evaluation focused strictly on skill proficiency and historical performance.",
-        matchExplanation: "Sarah's deep expertise in design systems and her leadership at DesignFlow perfectly align with the Senior Product Designer role requirements."
-      }
-    },
-    { 
-      id: "C-2",
-      name: "Marcus Thorne", 
-      role: "DevOps Engineer", 
-      match: 94, 
-      seed: "marcus",
-      email: "m.thorne@example.com",
-      phone: "+1 (555) 987-6543",
-      location: "Austin, TX",
-      experience: [
-        { company: "CloudScale", role: "DevOps Lead", period: "2020 - Present", desc: "Managed multi-cloud infrastructure and automated CI/CD pipelines for 50+ microservices." },
-        { company: "TechOps", role: "Systems Engineer", period: "2017 - 2020", desc: "Optimized server performance and implemented robust monitoring solutions." }
-      ],
-      skills: [
-        { name: "Kubernetes", level: 95 },
-        { name: "AWS", level: 90 },
-        { name: "Terraform", level: 92 },
-        { name: "Docker", level: 95 }
-      ],
-      aiInsights: {
-        strengths: ["Advanced Kubernetes orchestration", "Expertise in infrastructure as code", "Strong problem-solving skills"],
-        gaps: ["Limited experience with Azure", "Could improve documentation practices"],
-        biasReport: "Evaluation is balanced. Skills-to-role mapping is highly consistent across historical data points.",
-        matchExplanation: "Marcus's extensive experience with Kubernetes and CI/CD automation makes him an ideal candidate for the DevOps role."
-      }
-    },
-    { 
-      id: "C-3",
-      name: "Elena Rodriguez", 
-      role: "Data Scientist", 
-      match: 91, 
-      seed: "elena",
-      email: "elena.r@example.com",
-      phone: "+1 (555) 456-7890",
-      location: "New York, NY",
-      experience: [
-        { company: "DataMind", role: "Senior Data Scientist", period: "2019 - Present", desc: "Developed predictive models for customer churn and optimized marketing spend using ML." },
-        { company: "InsightCorp", role: "Data Analyst", period: "2016 - 2019", desc: "Analyzed large datasets to identify market trends and provide actionable business insights." }
-      ],
-      skills: [
-        { name: "Python", level: 95 },
-        { name: "TensorFlow", level: 88 },
-        { name: "SQL", level: 92 },
-        { name: "Statistics", level: 90 }
-      ],
-      aiInsights: {
-        strengths: ["Strong statistical foundation", "Expertise in predictive modeling", "Proficient in Python and SQL"],
-        gaps: ["Limited experience with real-time data processing", "Could improve presentation skills for non-technical audiences"],
-        biasReport: "Fairness audit complete. No demographic skew detected in the semantic matching process.",
-        matchExplanation: "Elena's background in predictive modeling and her strong analytical skills align well with the Data Scientist role's requirements."
-      }
-    }
-  ];
+  // ── Build candidate object compatible with CandidateProfilePage ──────────
+  const buildCandidateForProfile = useCallback(async (c) => {
+    // Fetch full candidate data from API
+    try {
+      const res = await fetch(`/api/resume/candidate/${c.id}`, { credentials: 'include' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const full = data.candidate;
+      const parsed = full.parsed_data || {};
+      const personal = parsed.personal_information || {};
+      const workExp = (parsed.work_experience || []).map(e => ({
+        company: e.company || '',
+        role: e.role || '',
+        period: e.duration || '',
+        desc: Array.isArray(e.responsibilities) ? e.responsibilities[0] : ''
+      }));
+      const skills = (full.skills || []).slice(0, 6).map(s => ({ name: s, level: 80 }));
+      const matchData = full.match_analysis || {};
+      const expData = full.experience_analysis || {};
+      const fraudData = full.fraud_analysis || {};
+
+      return {
+        id: String(full.id),
+        name: full.name || personal.name || 'Unknown Candidate',
+        role: c.jobTitle || parsed.work_experience?.[0]?.role || 'Candidate',
+        match: Math.round(full.match_score || 0),
+        seed: String(full.id),
+        email: full.email || personal.contact || '—',
+        phone: personal.phone || '—',
+        location: full.location || personal.location || '—',
+        status: full.status,
+        experience: workExp,
+        skills,
+        experienceAnalysis: expData,
+        fraudAnalysis: fraudData,
+        aiInsights: {
+          strengths: matchData.strengths || [],
+          gaps: matchData.missing_skills || matchData.gaps || [],
+          biasReport: full.bias_report || 'No bias report available.',
+          matchExplanation: matchData.summary || matchData.reasoning || '—',
+          recommendation: matchData.recommendation || '—',
+        }
+      };
+    } catch { return null; }
+  }, []);
 
   return (
     <motion.div 
@@ -588,55 +669,131 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
           </div>
         </div>
 
-        {/* Top Candidates */}
+        {/* Top Candidates - Dynamic */}
         <div className="nm-card p-10">
-          <h2 className="text-2xl font-black text-foreground mb-10">Top Candidates</h2>
-          <div className="space-y-8">
-            {candidates.map((cand, i) => (
-              <div 
-                key={i} 
-                className="flex items-center justify-between group cursor-pointer p-4 nm-inset hover:shadow-inset-deep transition-all rounded-2xl"
-                onClick={() => onSelectCandidate(cand)}
-              >
-                <div className="flex items-center gap-4">
-                  <div className="relative">
-                    <img 
-                      src={`https://picsum.photos/seed/${cand.seed}/100/100`} 
-                      alt={cand.name} 
-                      className="w-12 h-12 rounded-xl object-cover border-2 border-background nm-card"
-                      referrerPolicy="no-referrer"
-                    />
-                    <div className="absolute -top-2 -right-2 w-6 h-6 nm-card bg-accent rounded-full border-2 border-background flex items-center justify-center">
-                      <span className="text-[8px] font-black text-white">AI</span>
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-sm font-black text-foreground group-hover:text-accent transition-colors">{cand.name}</p>
-                    <p className="text-[9px] text-muted font-bold uppercase tracking-widest mt-1">{cand.role} • {cand.match}% Match</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-3">
-                  <button 
-                    className="w-8 h-8 flex items-center justify-center nm-button !p-0 rounded-lg text-muted hover:text-accent transition-colors"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <ThumbsUp className="w-4 h-4" />
-                  </button>
-                  <button 
-                    className="w-8 h-8 flex items-center justify-center nm-button !p-0 rounded-lg text-muted hover:text-red-500 transition-colors"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <ThumbsDown className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+          <div className="flex items-center justify-between mb-10">
+            <h2 className="text-2xl font-black text-foreground flex items-center gap-3">
+              Top Candidates
+              <span className="px-3 py-1 nm-inset text-accent rounded text-[10px] font-black uppercase tracking-tighter">
+                {topCandidates.length} AI-Ranked
+              </span>
+            </h2>
+            <button
+              onClick={() => fetchTopCandidates()}
+              className="w-8 h-8 nm-button rounded-lg flex items-center justify-center text-muted hover:text-accent transition-colors"
+              title="Refresh candidates"
+            >
+              <ArrowRight className="w-4 h-4 rotate-180" />
+            </button>
           </div>
-          <button className="w-full mt-12 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-accent flex items-center justify-center gap-3">
-            Discover More Talent
-            <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+
+          {topCandidatesLoading ? (
+            <div className="flex flex-col items-center gap-4 py-12">
+              <Clock className="w-8 h-8 text-accent animate-spin" />
+              <p className="text-muted text-xs font-bold uppercase tracking-widest">Ranking candidates...</p>
+            </div>
+          ) : topCandidates.length === 0 ? (
+            <div className="flex flex-col items-center gap-5 py-12 text-center">
+              <div className="w-16 h-16 nm-well rounded-2xl flex items-center justify-center">
+                <UserCheck className="w-8 h-8 text-muted/30" />
+              </div>
+              <p className="text-muted text-xs font-bold uppercase tracking-widest">No candidates ranked yet</p>
+              <p className="text-muted/50 text-[10px] font-medium max-w-[160px]">Upload resumes to see AI-ranked talent here</p>
+              <button
+                onClick={() => setShowUploadModal(true)}
+                className="nm-button-primary text-xs px-5 py-2.5 flex items-center gap-2"
+              >
+                <Upload className="w-3 h-3" /> Upload Resumes
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {topCandidates.map((cand, i) => {
+                const score = Math.round(cand.match_score || 0);
+                const scoreColor = score >= 75 ? 'text-accent' : score >= 50 ? 'text-yellow-400' : 'text-red-400';
+                const rankColors = ['text-yellow-400', 'text-slate-400', 'text-amber-600'];
+                return (
+                  <motion.div
+                    key={cand.id}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: i * 0.06 }}
+                    className="flex items-center justify-between group cursor-pointer p-4 nm-inset hover:shadow-inset-deep transition-all rounded-2xl"
+                    onClick={async () => {
+                      const full = await buildCandidateForProfile(cand);
+                      if (full) onSelectCandidate(full);
+                    }}
+                  >
+                    <div className="flex items-center gap-4">
+                      {/* Rank badge */}
+                      <div className="w-6 text-center flex-shrink-0">
+                        {i < 3 ? (
+                          <Star className={`w-4 h-4 ${rankColors[i]} fill-current`} />
+                        ) : (
+                          <span className="text-[10px] text-muted font-black">#{i+1}</span>
+                        )}
+                      </div>
+                      {/* Avatar */}
+                      <div className="relative flex-shrink-0">
+                        <div className="w-11 h-11 rounded-xl nm-well flex items-center justify-center bg-accent/10">
+                          <span className="text-sm font-black text-accent">
+                            {(cand.name || '?')[0].toUpperCase()}
+                          </span>
+                        </div>
+                        <div className="absolute -top-1.5 -right-1.5 w-5 h-5 nm-card bg-accent rounded-full border-2 border-background flex items-center justify-center">
+                          <span className="text-[6px] font-black text-white">AI</span>
+                        </div>
+                      </div>
+                      {/* Info */}
+                      <div className="min-w-0">
+                        <p className="text-sm font-black text-foreground group-hover:text-accent transition-colors truncate">
+                          {cand.name || 'Unknown'}
+                        </p>
+                        <p className="text-[9px] text-muted font-bold uppercase tracking-widest mt-0.5 truncate">
+                          {cand.jobTitle || 'General'} •{' '}
+                          <span className={`font-black ${scoreColor}`}>{score}% Match</span>
+                        </p>
+                        {cand.status && (
+                          <span className={`text-[8px] font-black uppercase tracking-wider ${
+                            cand.status === 'shortlisted' ? 'text-accent' :
+                            cand.status === 'screened'    ? 'text-yellow-400' : 'text-muted'
+                          }`}>
+                            {cand.status}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-shrink-0">
+                      <button
+                        className="w-7 h-7 flex items-center justify-center nm-button !p-0 rounded-lg text-muted hover:text-accent transition-colors"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        className="w-7 h-7 flex items-center justify-center nm-button !p-0 rounded-lg text-muted hover:text-red-500 transition-colors"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5" />
+                      </button>
+                      <ChevronRight className="w-4 h-4 text-muted group-hover:text-accent transition-colors" />
+                    </div>
+                  </motion.div>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            onClick={() => fetchTopCandidates()}
+            className="w-full mt-10 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-accent flex items-center justify-center gap-3"
+          >
+            Refresh Rankings
+            <ArrowRight className="w-4 h-4" />
           </button>
         </div>
+
       </div>
 
     {/* Bottom Section: Agent Activity */}
@@ -692,7 +849,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
       </div>
     </section>
 
-    {/* Quick Upload Widget - Modal Triggered */}
+    {/* ── ENTERPRISE INGEST MODAL ── */}
     <AnimatePresence>
       {showUploadModal && (
         <div className="fixed inset-0 z-[60] flex items-center justify-center">
@@ -700,318 +857,285 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setShowUploadModal(false)}
+            onClick={() => {
+              if (!isProcessing) setShowUploadModal(false);
+            }}
             className="absolute inset-0 bg-background/60 backdrop-blur-sm"
           />
           <motion.div 
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className={`relative nm-card p-10 overflow-hidden transition-all duration-500 ${extractedData ? 'w-[760px] max-h-[90vh] overflow-y-auto' : 'w-[480px]'}`}
+            style={{ zIndex: 100 }}
+            className={`relative nm-card p-10 flex flex-col overflow-hidden transition-all duration-500 shadow-2xl ${extractedData ? 'w-[1100px] max-h-[92vh]' : 'w-[520px]'}`}
           >
             <div className="flex items-center justify-between mb-10">
-              <h3 className="font-black text-foreground text-lg uppercase tracking-widest">Quick Ingest</h3>
+              <div>
+                <h3 className="font-black text-foreground text-xl uppercase tracking-widest">Enterprise Ingest</h3>
+                <p className="text-[10px] text-accent font-black uppercase tracking-widest mt-1">Multi-Agent Swarm Logic</p>
+              </div>
               <button 
-                onClick={() => setShowUploadModal(false)}
+                onClick={() => {
+                  if (!isProcessing) setShowUploadModal(false);
+                }}
                 className="w-10 h-10 flex items-center justify-center nm-button !p-0 rounded-xl text-muted hover:text-accent transition-all"
               >
                 <Settings2 className="w-5 h-5 rotate-45" />
               </button>
             </div>
-            <div 
-              onClick={() => !isProcessing && fileInputRef.current?.click()}
-              className={`nm-well rounded-[2rem] p-16 flex flex-col items-center justify-center gap-6 hover:shadow-inset-deep transition-all cursor-pointer group border-2 border-dashed ${selectedFile ? 'border-accent' : 'border-accent/20'} ${isProcessing ? 'opacity-50 cursor-not-allowed' : ''}`}
-            >
-              <input 
-                type="file" 
-                ref={fileInputRef} 
-                onChange={handleFileChange} 
-                className="hidden" 
-                accept=".pdf,.docx,.txt"
-              />
-              {isProcessing ? (
-                <div className="flex flex-col items-center gap-6">
-                  <div className="w-20 h-20 rounded-full nm-well flex items-center justify-center">
-                    <Clock className="w-10 h-10 text-accent animate-spin" />
+
+            {/* ───── INITIAL DROP ZONE ───── */}
+            {!isProcessing && !extractedData && (
+              <div className="space-y-6">
+                <div
+                  onDragOver={handleDragOver}
+                  onDragLeave={handleDragLeave}
+                  onDrop={handleDrop}
+                  onClick={() => fileInputRef.current?.click()}
+                  className={`nm-well rounded-[2.5rem] p-16 flex flex-col items-center justify-center gap-6 cursor-pointer transition-all border-2 border-dashed ${
+                    isDragging
+                      ? 'border-accent bg-accent/5 scale-[1.01] shadow-inset-deep'
+                      : selectedFiles.length > 0 ? 'border-accent/40' : 'border-accent/10 hover:border-accent/30'
+                  }`}
+                >
+                  <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".pdf,.docx,.txt" multiple />
+                  <div className="w-20 h-20 rounded-3xl nm-card flex items-center justify-center">
+                    <Upload className={`w-10 h-10 ${isDragging ? 'text-accent animate-bounce' : 'text-muted'}`} />
                   </div>
                   <div className="text-center">
-                    <p className="text-xl font-black text-foreground uppercase tracking-widest animate-pulse">{statusLabel}</p>
-                    <p className="text-xs text-muted font-bold mt-2">Agent Swarm is orchestrating data...</p>
+                    <p className="text-sm font-black text-foreground uppercase tracking-widest">Drop Batch Resumes</p>
+                    <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-wide">Or click to browse — Multi-file support active</p>
                   </div>
                 </div>
-              ) : extractedData ? (
-                <div className="w-full space-y-6" onClick={(e) => e.stopPropagation()}>
-                  {/* Header Banner */}
-                  <div className="nm-well rounded-3xl p-6 flex items-center gap-6">
-                    <div className="w-16 h-16 rounded-2xl nm-card flex items-center justify-center flex-shrink-0">
-                      <span className="text-2xl font-black text-accent">
-                        {(extractedData?.personal_information?.name || "?").charAt(0).toUpperCase()}
-                      </span>
+
+                {selectedFiles.length > 0 && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between px-2">
+                       <p className="text-[10px] font-black text-muted uppercase tracking-widest">{selectedFiles.length} Resumes Ready</p>
+                       <button onClick={() => setSelectedFiles([])} className="text-[10px] font-black text-red-400 uppercase">Clear Batch</button>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xl font-black text-foreground truncate">
-                        {safeStr(extractedData?.personal_information?.name)}
-                      </p>
-                      <p className="text-xs text-muted font-bold truncate mt-1">
-                        {safeStr(extractedData?.personal_information?.contact)}
-                      </p>
-                      {extractedData?.personal_information?.location && (
-                        <p className="text-[10px] text-accent-secondary font-black uppercase tracking-widest mt-1">
-                          {safeStr(extractedData.personal_information.location)}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex-shrink-0 nm-inset px-4 py-2 rounded-full">
-                      <span className="text-[10px] font-black text-accent uppercase tracking-widest">✓ Parsed</span>
+                    <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
+                      {selectedFiles.map((f, i) => (
+                        <div key={i} className="nm-inset p-3 rounded-2xl flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                             <FileText className="w-4 h-4 text-accent" />
+                             <span className="text-[11px] font-bold text-foreground truncate max-w-[200px]">{f.name}</span>
+                          </div>
+                          <button onClick={() => removeFile(i)} className="text-muted hover:text-red-500"><X className="w-3 h-3" /></button>
+                        </div>
+                      ))}
                     </div>
                   </div>
-
-                  {/* ── AGENT 3: HIGH-VISIBILITY MATCH ANALYSIS ── */}
-                  {matchAnalysis && (
-                    <div className="nm-card rounded-3xl p-6 border-2 border-accent/20 bg-accent/[0.02] relative overflow-hidden">
-                      {/* Intelligence Source Badge */}
-                      <div className="absolute top-0 right-0 p-3">
-                         <div className="flex items-center gap-2 px-3 py-1 bg-accent/10 border border-accent/20 rounded-bl-2xl rounded-tr-xl">
-                            <Zap className="w-2.5 h-2.5 text-accent animate-pulse" />
-                            <span className="text-[8px] font-black text-accent uppercase tracking-widest whitespace-nowrap">
-                              Recruiter Intelligence Active
-                            </span>
-                         </div>
-                      </div>
-
-                      <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-6 flex items-center gap-2">
-                        <Sparkles className="w-3 h-3 text-accent" /> AI Match Analysis
-                      </p>
-
-                      <div className="flex flex-col md:flex-row gap-8 mb-6">
-                        {/* Score Ring */}
-                        <div className="relative flex-shrink-0 w-24 h-24">
-                          <svg viewBox="0 0 80 80" className="w-full h-full -rotate-90">
-                            <circle cx="40" cy="40" r="32" fill="none" stroke="currentColor" strokeWidth="8" className="text-background opacity-40" />
-                            <circle
-                              cx="40" cy="40" r="32" fill="none" stroke="currentColor" strokeWidth="8"
-                              className="text-accent"
-                              strokeDasharray={`${2 * Math.PI * 32}`}
-                              strokeDashoffset={`${2 * Math.PI * 32 * (1 - (matchAnalysis?.match_percentage || 0) / 100)}`}
-                              strokeLinecap="round"
-                            />
-                          </svg>
-                          <div className="absolute inset-0 flex flex-col items-center justify-center">
-                            <span className="text-lg font-black text-accent">{matchAnalysis?.match_percentage || 0}%</span>
-                            <span className="text-[8px] font-black text-muted uppercase">Fit Score</span>
-                          </div>
-                        </div>
-
-                        {/* Summary + Badge */}
-                        <div className="flex-1">
-                          <div className="flex items-center gap-3 mb-3">
-                            {matchAnalysis?.recommendation && (
-                              <span className={`px-4 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest ${
-                                matchAnalysis.recommendation === 'STRONG_YES' ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' :
-                                matchAnalysis.recommendation === 'YES' ? 'bg-accent/10 text-accent border border-accent/20' :
-                                matchAnalysis.recommendation === 'MAYBE' ? 'bg-amber-500/10 text-amber-500 border border-amber-500/20' :
-                                'bg-red-500/10 text-red-500 border border-red-500/20'
-                              }`}>
-                                {matchAnalysis.recommendation === 'STRONG_YES' ? '⚡ High Priority Fit' :
-                                 matchAnalysis.recommendation === 'YES' ? '✓ Recommended' :
-                                 matchAnalysis.recommendation === 'MAYBE' ? '◑ Potential Fit' : '✕ Not a Fit'}
-                              </span>
-                            )}
-                            <span className="text-[9px] font-bold text-muted-secondary italic">
-                              Based on Company Context
-                            </span>
-                          </div>
-                          <p className="text-[13px] text-foreground font-medium leading-relaxed italic">
-                            "{matchAnalysis?.summary}"
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        {/* Strengths */}
-                        {safeArr(matchAnalysis?.strengths).length > 0 && (
-                          <div className="nm-well p-4 rounded-2xl">
-                            <p className="text-[9px] font-black text-emerald-500 uppercase tracking-widest mb-3 flex items-center gap-2">
-                              <ThumbsUp className="w-3 h-3" /> Core Fit
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              {safeArr(matchAnalysis.strengths).map((s, i) => (
-                                <span key={i} className="px-3 py-1.5 nm-card rounded-lg text-[10px] font-bold text-emerald-600">{safeStr(s)}</span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Skill Gaps */}
-                        {safeArr(matchAnalysis?.missing_skills).length > 0 && (
-                          <div className="nm-well p-4 rounded-2xl">
-                            <p className="text-[9px] font-black text-red-400 uppercase tracking-widest mb-3 flex items-center gap-2">
-                              <Gavel className="w-3 h-3" /> Growth Areas
-                            </p>
-                            <div className="flex flex-wrap gap-2">
-                              {safeArr(matchAnalysis.missing_skills).map((s, i) => (
-                                <span key={i} className="px-3 py-1.5 nm-card rounded-lg text-[10px] font-bold text-red-400">{safeStr(s)}</span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Recruiter Reasoning (The 'Why') */}
-                      {matchAnalysis?.reasoning && (
-                        <div className="mt-6 pt-6 border-t border-accent/10">
-                          <p className="text-[9px] font-black text-muted uppercase tracking-widest mb-3">AI Recruiter Reasoning</p>
-                          <p className="text-[11px] text-muted font-medium leading-relaxed bg-background/40 p-3 rounded-xl border border-accent/5">
-                            {matchAnalysis.reasoning}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Skills */}
-                  {extractedData?.skills && (
-                    <div className="nm-card rounded-3xl p-6">
-                      <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-4 flex items-center gap-2">
-                        <Zap className="w-3 h-3 text-accent" /> Technical Skills
-                      </p>
-                      <div className="flex flex-wrap gap-2">
-                        {safeArr(extractedData.skills?.technical).map((s, i) => (
-                          <span key={i} className="px-3 py-1.5 nm-inset rounded-full text-[10px] font-black text-accent uppercase tracking-wider">{safeStr(s)}</span>
-                        ))}
-                      </div>
-                      {safeArr(extractedData.skills?.soft).length > 0 && (
-                        <>
-                          <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-3 mt-5 flex items-center gap-2">
-                            <UserCheck className="w-3 h-3 text-accent-secondary" /> Soft Skills
-                          </p>
-                          <div className="flex flex-wrap gap-2">
-                            {safeArr(extractedData.skills.soft).map((s, i) => (
-                              <span key={i} className="px-3 py-1.5 nm-inset rounded-full text-[10px] font-black text-accent-secondary uppercase tracking-wider">{safeStr(s)}</span>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Two column: Experience + Education */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                    {/* Work Experience */}
-                    {(extractedData?.work_experience || []).length > 0 && (
-                      <div className="nm-card rounded-3xl p-6">
-                        <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-5 flex items-center gap-2">
-                          <BarChart3 className="w-3 h-3 text-accent" /> Experience
-                        </p>
-                        <div className="space-y-5">
-                          {safeArr(extractedData.work_experience).slice(0, 3).map((exp, i) => (
-                            <div key={i} className="pl-4 border-l-2 border-accent/20">
-                              <p className="text-xs font-black text-foreground">{safeStr(exp?.role)}</p>
-                              <p className="text-[10px] text-accent font-bold mt-0.5">{safeStr(exp?.company)}</p>
-                              <p className="text-[10px] text-muted mt-0.5">{safeStr(exp?.duration)}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Education */}
-                    {(extractedData?.education || []).length > 0 && (
-                      <div className="nm-card rounded-3xl p-6">
-                        <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-5 flex items-center gap-2">
-                          <Sparkles className="w-3 h-3 text-accent-secondary" /> Education
-                        </p>
-                        <div className="space-y-5">
-                          {safeArr(extractedData.education).slice(0, 3).map((edu, i) => (
-                            <div key={i} className="pl-4 border-l-2 border-accent-secondary/20">
-                              <p className="text-xs font-black text-foreground">{safeStr(edu?.degree)}{edu?.field ? ` in ${safeStr(edu.field)}` : ""}</p>
-                              <p className="text-[10px] text-accent-secondary font-bold mt-0.5">{safeStr(edu?.institution)}</p>
-                              <p className="text-[10px] text-muted mt-0.5">{safeStr(edu?.year)}</p>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Certifications & Projects */}
-                  {((extractedData?.certifications || []).length > 0 || (extractedData?.projects || []).length > 0) && (
-                    <div className="nm-card rounded-3xl p-6">
-                      {(extractedData?.certifications || []).length > 0 && (
-                        <>
-                          <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-3 flex items-center gap-2">
-                            <CheckCircle2 className="w-3 h-3 text-accent" /> Certifications
-                          </p>
-                          <div className="flex flex-wrap gap-2 mb-5">
-                            {safeArr(extractedData.certifications).map((c, i) => (
-                              <span key={i} className="px-3 py-1.5 nm-inset rounded-full text-[10px] font-bold text-foreground">{safeStr(c)}</span>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                      {(extractedData?.projects || []).length > 0 && (
-                        <>
-                          <p className="text-[10px] font-black text-muted uppercase tracking-widest mb-3 flex items-center gap-2">
-                            <TrendingUp className="w-3 h-3 text-accent-secondary" /> Projects
-                          </p>
-                          <div className="space-y-2">
-                            {safeArr(extractedData.projects).slice(0, 3).map((p, i) => (
-                              <p key={i} className="text-[10px] text-muted font-bold pl-3 border-l border-accent/20">{safeStr(p)}</p>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <>
-                  <Upload className={`w-16 h-16 ${selectedFile ? 'text-accent' : 'text-muted'} group-hover:text-accent transition-all duration-500 group-hover:-translate-y-2`} />
-                  <div className="text-center">
-                    <p className="text-lg font-bold text-foreground">
-                      {selectedFile ? selectedFile.name : "Drag & drop resumes"}
-                    </p>
-                    <p className="text-xs text-muted font-medium mt-2">
-                      {selectedFile ? `${(selectedFile.size / 1024).toFixed(1)} KB` : "PDF, DOCX, TXT (Max 50MB)"}
-                    </p>
-                  </div>
-                </>
-              )}
-            </div>
-            
-            {uploadError && (
-              <div className="mt-6 p-4 nm-inset rounded-2xl bg-red-500/5 border border-red-500/10 text-red-500 text-[10px] font-black uppercase tracking-widest text-center">
-                {uploadError}
+                )}
               </div>
             )}
 
-            <div className="mt-12 flex items-center justify-between">
-              <div className="flex gap-3">
-                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'INITIALIZING' || processingStatus === 'UPLOADING' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
-                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'PARSING' || processingStatus === 'EXTRACTING_DATA' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
-                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'NORMALIZING' || processingStatus === 'MATCHING_READY' ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
-                <div className={`w-3 h-3 rounded-full nm-well transition-all duration-500 ${processingStatus === 'MATCHING' || ['shortlisted','screened','rejected'].includes(processingStatus) ? 'bg-accent shadow-[0_0_10px_rgba(108,99,255,0.4)]' : 'bg-background'}`}></div>
+            {/* ───── BATCH PROCESSING STATE ───── */}
+            {isProcessing && (
+              <div className="space-y-8">
+                <div className="nm-well rounded-[2.5rem] p-12 flex flex-col items-center justify-center gap-6">
+                  <div className="w-16 h-16 rounded-full nm-well flex items-center justify-center">
+                    <Clock className="w-8 h-8 text-accent animate-spin" />
+                  </div>
+                  <div className="text-center">
+                    <p className="text-lg font-black text-foreground uppercase tracking-widest animate-pulse">{statusLabel}</p>
+                    <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-widest">Parallel Analysis in Progress</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 max-h-60 overflow-y-auto px-1">
+                  {uploadQueue.map((item, idx) => (
+                    <div key={idx} className="nm-well p-4 rounded-2xl flex items-center justify-between">
+                      <div className="flex items-center gap-4">
+                        <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
+                          <FileText className="w-5 h-5 text-muted" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-black text-foreground">{item.file.name}</p>
+                          <p className="text-[9px] text-muted font-bold uppercase">{currentBatchResults[idx]?.status || 'In Queue'}</p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {['shortlisted','screened','rejected','COMPLETED'].includes(currentBatchResults[idx]?.status) ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <div className="w-1.5 h-1.5 rounded-full bg-accent animate-ping" />}
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
+            )}
+
+            {/* ───── BATCH RESULTS WITH SIDEBAR ───── */}
+            {extractedData && (
+              <div className="flex flex-col md:flex-row gap-10" onClick={e => e.stopPropagation()}>
+                {/* Result Sidebar */}
+                <div className="w-full md:w-72 flex-shrink-0 space-y-4 border-r border-accent/5 pr-6">
+                  <div className="flex items-center justify-between px-2 mb-2">
+                    <p className="text-[10px] font-black text-muted uppercase tracking-widest">Batch Results</p>
+                    <span className="text-[9px] font-black text-accent bg-accent/10 px-2 py-0.5 rounded-full">
+                       {currentBatchResults.length} Total
+                    </span>
+                  </div>
+                  <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
+                    {currentBatchResults.map((c, i) => (
+                      <button 
+                        key={i} 
+                        onClick={() => setSelectedIndex(i)} 
+                        className={`w-full text-left p-4 rounded-2xl transition-all flex items-center gap-4 group ${selectedIndex === i ? 'nm-inset' : 'nm-well hover:nm-card'}`}
+                      >
+                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105 ${selectedIndex === i ? 'nm-card ring-2 ring-accent/20' : 'nm-inset'}`}>
+                           <span className={`text-sm font-black transition-colors ${selectedIndex === i ? 'text-accent' : 'text-muted'}`}>
+                              {c.match_score != null ? Math.round(c.match_score) : '—'}
+                           </span>
+                        </div>
+                        <div className="min-w-0">
+                          <p className={`text-xs font-black truncate mb-1 ${selectedIndex === i ? 'text-accent' : 'text-foreground'}`}>{c.name || 'Processing...'}</p>
+                          <p className={`text-[8px] font-bold uppercase tracking-widest ${
+                            c.status === 'shortlisted' ? 'text-emerald-500' :
+                            c.status === 'error' ? 'text-red-400' : 'text-muted-secondary'
+                          }`}>{c.status}</p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Main Content Area */}
+                <div className="flex-1 space-y-8 min-w-0">
+                  {/* Candidate Identity */}
+                  <div className="nm-well rounded-3xl p-8 flex items-center gap-8 group">
+                    <div className="w-20 h-20 rounded-[1.5rem] nm-card flex items-center justify-center flex-shrink-0 transition-all group-hover:shadow-extruded">
+                      <span className="text-3xl font-black text-accent uppercase">
+                         {(extractedData?.personal_information?.name || "?").charAt(0)}
+                      </span>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-3 mb-2">
+                        <h2 className="text-2xl font-black text-foreground truncate">{safeStr(extractedData?.personal_information?.name)}</h2>
+                        <span className="px-3 py-1 nm-inset rounded-full text-[9px] font-black text-emerald-500 uppercase tracking-widest">Verified Authenticity</span>
+                      </div>
+                      <p className="text-sm text-muted font-bold flex items-center gap-2">
+                         <MessageSquare className="w-3.5 h-3.5" /> {safeStr(extractedData?.personal_information?.contact)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    {/* Agent 3: Match Intelligence */}
+                    {matchAnalysis && (
+                      <div className="nm-card rounded-3xl p-8 border-2 border-accent/10 relative overflow-hidden group">
+                        <div className="flex items-center justify-between mb-8">
+                          <p className="text-[10px] font-black text-muted uppercase tracking-widest flex items-center gap-2">
+                            <Sparkles className="w-4 h-4 text-accent" /> AI Scrutiny
+                          </p>
+                          <div className="nm-inset px-4 py-2 rounded-2xl flex flex-col items-center">
+                            <span className="text-xl font-black text-accent">{matchAnalysis.match_percentage}%</span>
+                            <span className="text-[7px] font-black text-muted uppercase">Score</span>
+                          </div>
+                        </div>
+                        <p className="text-[13px] text-foreground font-medium leading-relaxed italic mb-8 border-l-2 border-accent/20 pl-4">
+                           "{matchAnalysis.summary}"
+                        </p>
+                        <div className="space-y-4">
+                           <div className="nm-well p-4 rounded-2xl">
+                              <p className="text-[8px] font-black text-emerald-500 uppercase tracking-widest mb-3">Key Strengths</p>
+                              <div className="flex flex-wrap gap-2">
+                                 {safeArr(matchAnalysis.strengths).map((s, i) => (
+                                   <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-emerald-600">{s}</span>
+                                 ))}
+                              </div>
+                           </div>
+                           <div className="nm-well p-4 rounded-2xl">
+                              <p className="text-[8px] font-black text-red-400 uppercase tracking-widest mb-3">Skill Gaps</p>
+                              <div className="flex flex-wrap gap-2">
+                                 {safeArr(matchAnalysis.missing_skills || matchAnalysis.gaps).map((s, i) => (
+                                   <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-red-400">{s}</span>
+                                 ))}
+                              </div>
+                           </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Agent 4 & 5: Audit reports */}
+                    <div className="space-y-8">
+                       {experienceAnalysis && (
+                         <div className="nm-well rounded-3xl p-8 relative overflow-hidden">
+                            <div className="flex items-center gap-4 mb-6">
+                               <div className="w-12 h-12 nm-card rounded-2xl flex items-center justify-center">
+                                  <BarChart3 className="w-6 h-6 text-accent-secondary" />
+                               </div>
+                               <div>
+                                  <p className="text-[9px] font-black text-muted uppercase tracking-widest">Experience Audit</p>
+                                  <p className="text-xl font-black text-accent-secondary">{experienceAnalysis.adjusted_seniority}</p>
+                               </div>
+                            </div>
+                            <div className="flex items-center justify-between p-4 nm-inset rounded-2xl mb-6">
+                               <p className="text-[10px] font-black text-muted uppercase">Calculated Tenure</p>
+                               <p className="text-lg font-black text-foreground">{experienceAnalysis.total_experience_years || '—'} Years</p>
+                            </div>
+                            <p className="text-xs text-muted-secondary font-medium leading-relaxed italic">"{experienceAnalysis.justification}"</p>
+                         </div>
+                       )}
+
+                       {fraudAnalysis && (
+                         <div className={`nm-well rounded-3xl p-8 border-2 transition-colors ${
+                           fraudAnalysis.risk_level === 'High' ? 'border-red-500/20' : 'border-emerald-500/20'
+                         }`}>
+                            <div className="flex items-center gap-4 mb-4">
+                               <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
+                                  <ShieldAlert className={`w-5 h-5 ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`} />
+                               </div>
+                               <div>
+                                  <p className="text-[9px] font-black text-muted uppercase tracking-widest">Integrity Audit</p>
+                                  <p className={`text-sm font-black ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`}>
+                                     {fraudAnalysis.risk_level} Risk Detection
+                                  </p>
+                               </div>
+                            </div>
+                            <p className="text-[11px] text-muted-secondary font-bold">{fraudAnalysis.summary || 'Profile authenticity verified via cross-referencing algorithms.'}</p>
+                         </div>
+                       )}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* ───── FOOTER ───── */}
+            <div className="mt-12 flex items-center justify-between relative z-10 border-t border-accent/5 pt-10">
               <div className="flex gap-4">
+                <div className={`flex items-center gap-2 px-4 py-2 nm-inset rounded-full transition-all ${isProcessing ? 'opacity-100' : 'opacity-0'}`}>
+                  <div className="w-2 h-2 rounded-full bg-accent animate-pulse shadow-[0_0_8px_rgba(108,99,255,0.6)]" />
+                  <span className="text-[9px] font-black text-accent uppercase tracking-widest">Collective Intelligence Active</span>
+                </div>
+              </div>
+              <div className="flex gap-4 pointer-events-auto">
                 <button 
-                  onClick={() => {
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    console.log("[UI] Cancel Ingest clicked");
                     setShowUploadModal(false);
                     setExtractedData(null);
-                    setMatchAnalysis(null);
-                    setSelectedFile(null);
+                    setSelectedIndex(0);
+                    setSelectedFiles([]);
+                    setUploadQueue([]);
+                    setCurrentBatchResults([]);
                     setIsProcessing(false);
+                    stopPolling();
                   }}
-                  className="px-8 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground"
+                  className="px-10 py-4 nm-button text-xs font-black uppercase tracking-widest text-muted hover:text-foreground transition-all z-20"
                 >
-                  {extractedData ? "Close" : "Cancel"}
+                  {extractedData ? "Close Session" : "Cancel Ingest"}
                 </button>
                 {!extractedData && (
                   <button 
-                    onClick={handleUpload}
-                    disabled={!selectedFile || isProcessing}
-                    className="nm-button-primary !px-10 !py-4 !text-sm uppercase tracking-widest font-black disabled:opacity-50"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleUpload();
+                    }}
+                    className="nm-button-primary !px-12 !py-4 !text-sm uppercase tracking-widest font-black shadow-extruded-hover z-20"
                   >
-                    {isProcessing ? "Processing..." : "Parse Now"}
+                    {isProcessing ? "Processing..." : "Engage AI Agents"}
                   </button>
                 )}
               </div>

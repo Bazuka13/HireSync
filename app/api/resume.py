@@ -54,43 +54,60 @@ def upload_resume(job_id):
 
 def _handle_upload(user, job):
     """Shared upload + pipeline trigger logic."""
+    print(f"\n[BACKEND] Incoming upload for Job ID: {job.id} (Company: {job.company_id})")
+    
     if "file" not in request.files:
-        return jsonify({"error": "No file provided"}), 400
+        print("[BACKEND] [ERROR] No file part in request.files")
+        return jsonify({"error": "No file part in request"}), 400
 
     file = request.files["file"]
     if not file.filename:
-        return jsonify({"error": "Empty filename"}), 400
+        print("[BACKEND] [ERROR] Empty filename in request")
+        return jsonify({"error": "No file selected"}), 400
 
+    print(f"[BACKEND] Processing file: {file.filename}")
     allowed = {".pdf", ".docx", ".txt"}
     ext = "." + file.filename.rsplit(".", 1)[-1].lower() if "." in file.filename else ""
     if ext not in allowed:
-        return jsonify({"error": f"File type not allowed. Accepted: {', '.join(allowed)}"}), 400
+        print(f"[BACKEND] [ERROR] Extension {ext} not allowed.")
+        return jsonify({"error": f"Unsupported file type: {ext}"}), 400
 
     # Save to local uploads directory
-    upload_dir = os.path.join(current_app.root_path, 'uploads')
-    os.makedirs(upload_dir, exist_ok=True)
-    file_path = os.path.join(upload_dir, file.filename)
-    file.save(file_path)
+    try:
+        upload_dir = os.path.join(current_app.root_path, 'uploads')
+        os.makedirs(upload_dir, exist_ok=True)
+        file_path = os.path.join(upload_dir, file.filename)
+        file.save(file_path)
+        print(f"[BACKEND] File saved to: {file_path}")
+    except Exception as e:
+        print(f"[BACKEND] [ERROR] File save failed: {e}")
+        return jsonify({"error": "Failed to save file on server"}), 500
 
     resume_url = f"local://uploads/{file.filename}"
 
-    candidate = Candidate(
-        job_id=job.id,
-        resume_url=resume_url,
-        status="pending",
-    )
-    db.session.add(candidate)
-    db.session.commit()
+    try:
+        candidate = Candidate(
+            job_id=job.id,
+            resume_url=resume_url,
+            status="pending",
+        )
+        db.session.add(candidate)
+        db.session.commit()
+        print(f"[BACKEND] Candidate created in DB: ID {candidate.id}")
+    except Exception as e:
+        print(f"[BACKEND] [ERROR] DB commit failed: {e}")
+        return jsonify({"error": "Database error while creating candidate"}), 500
 
     # Trigger agent pipeline in background thread
     from app.core.orchestrator import build_master_orchestrator
     app_instance = current_app._get_current_object()
 
     def run_pipeline_bg(app_obj, candidate_id, path, job_id):
+        print(f"[PIPELINE-THREAD] Starting for Candidate {candidate_id}...")
         with app_obj.app_context():
-            orchestrator_app = build_master_orchestrator()
-            # Load company context from DB
             try:
+                orchestrator_app = build_master_orchestrator()
+                # Load company context
                 from app.models.database import Job, Company
                 j = Job.query.get(job_id)
                 company = Company.query.get(j.company_id) if j else None
@@ -101,42 +118,39 @@ def _handle_upload(user, job):
                     "industry": company.industry or "Tech",
                     **(ctx or {}),
                 }
-            except Exception as e:
-                print(f"[PIPELINE] Could not load company context: {e}")
-                company_context = {}
 
-            initial_state = {
-                "candidate_id": candidate_id,
-                "file_path": path,
-                "company_context": company_context,
-                "agent_config": {},
-                "parsed_profile": None,
-                "normalized_skills": None,
-                "match_results": None,
-                "error": None,
-                "current_status": "QUEUED"
-            }
-            try:
+                initial_state = {
+                    "candidate_id": candidate_id,
+                    "file_path": path,
+                    "company_context": company_context,
+                    "agent_config": {},
+                    "parsed_profile": None,
+                    "normalized_skills": None,
+                    "match_results": None,
+                    "experience_results": None,
+                    "fraud_analysis": None,
+                    "error": None,
+                    "current_status": "QUEUED"
+                }
+                print(f"[PIPELINE-THREAD] Invoking orchestrator for ID {candidate_id}...")
                 orchestrator_app.invoke(initial_state)
-                print(f"[PIPELINE] Candidate {candidate_id} pipeline completed successfully.")
+                print(f"[PIPELINE-THREAD] Success for ID {candidate_id}.")
             except Exception as e:
-                print(f"[ORCHESTRATOR ERROR] Thread failed for candidate {candidate_id}: {e}")
+                print(f"[PIPELINE-THREAD] [CRITICAL ERROR] ID {candidate_id}: {e}")
                 import traceback
                 traceback.print_exc()
-                # Mark the candidate as errored so frontend stops polling
                 try:
                     from app.models.database import Candidate
                     c = Candidate.query.get(candidate_id)
-                    if c and c.status not in ('shortlisted', 'screened', 'rejected'):
+                    if c:
                         c.status = 'error'
                         db.session.commit()
-                except Exception as db_err:
-                    print(f"[PIPELINE] Could not mark error status: {db_err}")
+                except: pass
 
     threading.Thread(target=run_pipeline_bg, args=(app_instance, candidate.id, file_path, job.id)).start()
 
     return jsonify({
-        "message": "Resume uploaded. Processing will begin shortly.",
+        "message": "Upload successful",
         "candidate_id": candidate.id,
         "job_id": job.id,
     }), 202

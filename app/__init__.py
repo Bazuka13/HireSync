@@ -104,6 +104,7 @@ def create_app(config_name: str = "development") -> Flask:
     from app.api.resume import resume_bp
     from app.api.keys import keys_bp
     from app.api.external import external_bp
+    from app.api.config import config_bp
 
     app.register_blueprint(auth_bp, url_prefix="/api/auth")
     app.register_blueprint(company_bp, url_prefix="/api/company")
@@ -111,6 +112,7 @@ def create_app(config_name: str = "development") -> Flask:
     app.register_blueprint(resume_bp, url_prefix="/api/resume")
     app.register_blueprint(keys_bp, url_prefix="/api/keys")       # key management (session-auth)
     app.register_blueprint(external_bp, url_prefix="/api/v1")     # third-party API (api-key-auth)
+    app.register_blueprint(config_bp)                             # agent config: /api/v1/config/*
 
     # ── Register auth middleware ──
     from app.middleware import register_auth_middleware
