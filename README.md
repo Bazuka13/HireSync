@@ -4,7 +4,6 @@
 ![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
 ![React](https://img.shields.io/badge/React-18.x-61DAFB?logo=react&logoColor=white)
 ![Flask](https://img.shields.io/badge/Flask-Backend-lightgrey?logo=flask)
-![Gemini](https://img.shields.io/badge/AI-Gemini%202.5%20Flash-orange)
 ![ChromaDB](https://img.shields.io/badge/Vector_DB-ChromaDB-green)
 
 An enterprise-grade, B2B AI platform designed to automate candidate parsing, normalize skill data, and execute semantic candidate-to-job matching. 
