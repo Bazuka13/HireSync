@@ -10,7 +10,12 @@ class Config:
     SECRET_KEY = os.getenv("SECRET_KEY", "dev-fallback-key")
 
     # ── Database ──
-    SQLALCHEMY_DATABASE_URI = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/hiresync")
+    db_url = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/hiresync")
+    if db_url.startswith("postgres://"):
+        db_url = db_url.replace("postgres://", "postgresql://", 1)
+    if db_url.startswith("postgresql://"):
+        db_url = db_url.replace("postgresql://", "postgresql+psycopg://", 1)
+    SQLALCHEMY_DATABASE_URI = db_url
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # ── Session ──
@@ -42,7 +47,7 @@ class ProductionConfig(Config):
 
 class TestingConfig(Config):
     TESTING = True
-    SQLALCHEMY_DATABASE_URI = "postgresql://postgres:postgres@localhost:5432/hiresync_test"
+    SQLALCHEMY_DATABASE_URI = "postgresql+psycopg://postgres:postgres@localhost:5432/hiresync_test"
     SESSION_COOKIE_SECURE = False
 
 
