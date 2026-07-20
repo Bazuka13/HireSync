@@ -9,6 +9,7 @@ import os
 import pdfplumber
 import docx
 from io import BytesIO
+from datetime import datetime, timezone, timedelta
 from flask import Blueprint, request, jsonify
 from flask_login import current_user
 
@@ -45,9 +46,22 @@ def _extract_text_from_file(file_storage) -> str:
 
 @jobs_bp.route("/", methods=["GET"])
 def list_jobs():
-    """List all jobs for the user's company."""
+    """List all jobs for the user's company (Prunes expired deletions)."""
     if not current_user.company:
         return jsonify({"error": "No company associated"}), 404
+
+    # Lazy Pruning: Delete jobs marked for deletion > 24 hours ago
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=24)
+    expired_jobs = Job.query.filter(
+        Job.company_id == current_user.company.id,
+        Job.deleted_at != None,
+        Job.deleted_at < cutoff
+    ).all()
+    
+    if expired_jobs:
+        for ej in expired_jobs:
+            db.session.delete(ej)
+        db.session.commit()
 
     jobs = Job.query.filter_by(company_id=current_user.company.id).order_by(Job.created_at.desc()).all()
     return jsonify({"jobs": [j.to_dict() for j in jobs]}), 200
@@ -137,6 +151,9 @@ def update_job(job_id):
     for field in ("title", "description", "requirements", "department", "status"):
         if field in data:
             setattr(job, field, data[field])
+            # Any explicit status update cancels pending deletion
+            if field == "status":
+                job.deleted_at = None
 
     db.session.commit()
     return jsonify({"message": "Job updated", "job": job.to_dict()}), 200
@@ -144,12 +161,18 @@ def update_job(job_id):
 
 @jobs_bp.route("/<int:job_id>", methods=["DELETE"])
 def delete_job(job_id):
-    """Delete a job posting."""
+    """Mark a job for deletion (24h safety window)."""
     job = Job.query.get(job_id)
 
     if not job or job.company_id != current_user.company_id:
         return jsonify({"error": "Job not found"}), 404
 
-    db.session.delete(job)
+    # Set deleted_at timestamp and update status
+    job.deleted_at = datetime.now(timezone.utc)
+    job.status = "deleted"
     db.session.commit()
-    return jsonify({"message": "Job deleted"}), 200
+    
+    return jsonify({
+        "message": "Job scheduled for deletion in 24 hours",
+        "job": job.to_dict()
+    }), 200

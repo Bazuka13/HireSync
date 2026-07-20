@@ -93,8 +93,9 @@ class Job(db.Model):
     description = db.Column(db.Text)
     requirements = db.Column(db.JSON)  # list of skill requirements
     department = db.Column(db.String(100))
-    status = db.Column(db.String(20), default="draft")  # draft | active | closed
+    status = db.Column(db.String(20), default="draft")  # draft | active | closed | deleted
     created_at = db.Column(db.DateTime, default=lambda: datetime.now(timezone.utc))
+    deleted_at = db.Column(db.DateTime, nullable=True)
 
     company = db.relationship("Company", back_populates="jobs")
     candidates = db.relationship("Candidate", back_populates="job", lazy="dynamic")
@@ -109,6 +110,7 @@ class Job(db.Model):
             "department": self.department,
             "status": self.status,
             "created_at": self.created_at.isoformat() if self.created_at else None,
+            "deleted_at": self.deleted_at.isoformat() if self.deleted_at else None,
         }
 
 

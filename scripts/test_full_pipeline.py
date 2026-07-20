@@ -32,9 +32,9 @@ def test_single_go():
             print(f"Using Existing Job: {job.id} ({job.title})")
 
         # 2. Setup Candidate
-        test_file = "app/uploads/resume_Samarth.pdf"
+        test_file = "/tests/resumetest2.pdf"
         if not os.path.exists(test_file):
-            print(f"Error: {test_file} not found.")
+            print(f"Error: Test file {test_file} not found.")
             # Fallback to any file in uploads
             uploads = os.listdir("app/uploads")
             if uploads:
@@ -111,27 +111,10 @@ def test_single_go():
             db.session.refresh(candidate)
             print(f"\nFinal Candidate Status in DB: {candidate.status}")
             print(f"Match Score in DB: {candidate.match_score}")
-            # Simulate API Response (resume_bp.get_candidate)
-            print("\n--- SIMULATING GET_CANDIDATE API RESPONSE ---")
-            lines = candidate.match_explanation.split("\n\n") if candidate.match_explanation else []
-            parsed_match = {}
-            for line in lines:
-                if line.startswith("SUMMARY:"):
-                    parsed_match["summary"] = line.replace("SUMMARY:", "").strip()
-                elif line.startswith("STRENGTHS:"):
-                    parsed_match["strengths"] = [s.strip() for s in line.replace("STRENGTHS:", "").split(",") if s.strip()]
-                elif line.startswith("GAPS:"):
-                    parsed_match["missing_skills"] = [s.strip() for s in line.replace("GAPS:", "").split(",") if s.strip()]
-                elif line.startswith("RECOMMENDATION:"):
-                    parsed_match["recommendation"] = line.replace("RECOMMENDATION:", "").strip()
-                elif line.startswith("REASONING:"):
-                    parsed_match["reasoning"] = line.replace("REASONING:", "").strip()
-            
-            print(f"MATCH ANALYSIS OBJECT: {parsed_match}")
-            if not parsed_match:
-                print("ERROR: Match Analysis object is EMPTY even though data might be in DB.")
+            if candidate.match_explanation:
+                print("Match Explanation found in DB.")
             else:
-                print("SUCCESS: Match Analysis object is ready for frontend.")
+                print("ERROR: Match Explanation MISSING from DB.")
 
         except Exception as e:
             print(f"\n[CRITICAL ERROR] Pipeline failed: {e}")

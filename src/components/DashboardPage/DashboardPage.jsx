@@ -5,7 +5,7 @@ import {
   Bell, Upload, TrendingUp, ArrowRight, Zap,
   ThumbsUp, ThumbsDown, CheckCircle2, Clock,
   Gavel, BarChart3, PieChart, Settings2, MessageSquare, ShieldAlert,
-  X, Plus, ChevronRight, Star
+  X, Plus, ChevronRight, Star, Trash2, RotateCcw
 } from "lucide-react";
 
 
@@ -36,6 +36,16 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showNewJobModal, setShowNewJobModal] = useState(false);
+
+  // Prevent background scroll when modal is open
+  useEffect(() => {
+    if (showUploadModal || showNewJobModal) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = 'unset';
+    }
+    return () => { document.body.style.overflow = 'unset'; };
+  }, [showUploadModal, showNewJobModal]);
 
   // Jobs state
   const [jobs, setJobs] = useState([]);
@@ -95,6 +105,44 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
       console.error('Failed to fetch jobs:', err);
     } finally {
       setJobsLoading(false);
+    }
+  };
+
+  const toggleJobStatus = async (jobId, currentStatus) => {
+    try {
+      const nextStatus = currentStatus === 'active' ? 'closed' : 'active';
+      console.log(`[UI] Toggling Job ${jobId} status from ${currentStatus} to ${nextStatus}`);
+
+      const res = await fetch(`/api/jobs/${jobId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+        credentials: 'include'
+      });
+
+      if (res.ok) {
+        // Optimistic update
+        setJobs(prev => prev.map(j => j.id === jobId ? { ...j, status: nextStatus, deleted_at: null } : j));
+      }
+    } catch (err) {
+      console.error('Failed to toggle job status:', err);
+    }
+  };
+
+  const handleDeleteJob = async (jobId) => {
+    try {
+      console.log(`[UI] Scheduling Job ${jobId} for deletion`);
+      const res = await fetch(`/api/jobs/${jobId}`, {
+        method: 'DELETE',
+        credentials: 'include'
+      });
+      if (res.ok) {
+        const data = await res.json();
+        // Update local state with the job returned by API (which has deleted_at)
+        setJobs(prev => prev.map(j => j.id === jobId ? data.job : j));
+      }
+    } catch (err) {
+      console.error('Failed to delete job:', err);
     }
   };
 
@@ -612,16 +660,41 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                   </td></tr>
                 ) : (
                   jobs.slice(0, 5).map((job, i) => {
-                    const statusColor = job.status === 'active' ? 'text-accent' : job.status === 'draft' ? 'text-muted' : 'text-red-400';
+                    // Determine deletion time remaining
+                    let deletionIn = null;
+                    if (job.deleted_at) {
+                      const delDate = new Date(job.deleted_at);
+                      const now = new Date();
+                      const diffMs = (delDate.getTime() + 24 * 60 * 60 * 1000) - now.getTime();
+                      const diffHrs = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60)));
+                      deletionIn = diffHrs;
+                    }
+
+                    const isDeleted = !!job.deleted_at || job.status === 'deleted';
+                    const statusColor = isDeleted ? 'text-red-400' :
+                      job.status === 'active' ? 'text-emerald-500' :
+                        job.status === 'draft' ? 'text-muted' : 'text-red-400';
+
                     const barColor = i % 2 === 0 ? 'bg-accent' : 'bg-accent-secondary';
                     return (
                       <tr key={job.id} className="group hover:bg-background transition-colors cursor-pointer">
                         <td className="py-6">
-                          <p className="text-base font-bold text-foreground group-hover:text-accent transition-colors">{job.title}</p>
-                          <p className="text-[10px] text-muted font-medium mt-1">ID: HS-{job.id}</p>
+                          <div className="flex items-center gap-3">
+                            <div className="min-w-0">
+                              <p className={`text-base font-bold transition-colors ${isDeleted ? 'text-muted line-through' : 'text-foreground group-hover:text-accent'}`}>{job.title}</p>
+                              <p className="text-[10px] text-muted font-medium mt-1">ID: HS-{job.id}</p>
+                            </div>
+                          </div>
                         </td>
                         <td className="py-6 text-sm font-medium text-muted">{job.department || '—'}</td>
-                        <td className="py-6 text-sm font-bold text-foreground">—</td>
+                        <td className="py-6 text-sm font-bold text-foreground relative">
+                          {isDeleted && (
+                            <span className="absolute left-0 -top-1 px-2 py-0.5 nm-well rounded text-[8px] font-black text-red-400 uppercase animate-pulse">
+                              Expiring in {deletionIn}h
+                            </span>
+                          )}
+                          —
+                        </td>
                         <td className="py-6">
                           <div className="flex items-center gap-3">
                             <div className="w-20 h-2 nm-track">
@@ -631,9 +704,35 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                           </div>
                         </td>
                         <td className="py-6">
-                          <span className={`px-4 py-1.5 nm-inset text-[10px] font-black uppercase tracking-tighter ${statusColor}`}>
-                            {job.status}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                if (isDeleted) {
+                                  toggleJobStatus(job.id, 'inactive'); // Toggling from inactive will set to active
+                                } else {
+                                  toggleJobStatus(job.id, job.status);
+                                }
+                              }}
+                              className={`px-4 py-1.5 nm-inset text-[10px] font-black uppercase tracking-tighter hover:nm-well active:scale-95 transition-all flex items-center gap-2 ${statusColor}`}
+                              title={isDeleted ? "Click to restore" : "Click to toggle status"}
+                            >
+                              {isDeleted ? <RotateCcw className="w-3 h-3" /> : null}
+                              {job.status}
+                            </button>
+                            {!isDeleted && (
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDeleteJob(job.id);
+                                }}
+                                className="w-8 h-8 nm-button rounded-xl flex items-center justify-center text-muted hover:text-red-500 transition-all ml-1"
+                                title="Delete Posting (24h safety)"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -670,7 +769,7 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
         </div>
 
         {/* Top Candidates - Dynamic */}
-        <div className="nm-card p-10">
+        <div className="nm-card px-6 py-10">
           <div className="flex items-center justify-between mb-10">
             <h2 className="text-2xl font-black text-foreground flex items-center gap-3">
               Top Candidates
@@ -718,13 +817,13 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: i * 0.06 }}
-                    className="flex items-center justify-between group cursor-pointer p-4 nm-inset hover:shadow-inset-deep transition-all rounded-2xl"
+                    className="flex items-center justify-between group cursor-pointer px-3 py-4 nm-inset hover:shadow-inset-deep transition-all rounded-2xl overflow-hidden"
                     onClick={async () => {
                       const full = await buildCandidateForProfile(cand);
                       if (full) onSelectCandidate(full);
                     }}
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3 min-w-0 flex-grow">
                       {/* Rank badge */}
                       <div className="w-6 text-center flex-shrink-0">
                         {i < 3 ? (
@@ -763,20 +862,20 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 flex-shrink-0">
+                    <div className="flex items-center gap-1 flex-shrink-0">
                       <button
-                        className="w-9 h-9 flex items-center justify-center nm-well !p-0 rounded-xl text-muted hover:text-accent transition-all group/thumb"
+                        className="w-8 h-8 flex items-center justify-center nm-well !p-0 rounded-xl text-muted hover:text-accent transition-all group/thumb"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <ThumbsUp className="w-4 h-4" />
+                        <ThumbsUp className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        className="w-9 h-9 flex items-center justify-center nm-well !p-0 rounded-xl text-muted hover:text-red-500 transition-all group/thumb"
+                        className="w-8 h-8 flex items-center justify-center nm-well !p-0 rounded-xl text-muted hover:text-red-500 transition-all group/thumb"
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <ThumbsDown className="w-4 h-4" />
+                        <ThumbsDown className="w-3.5 h-3.5" />
                       </button>
-                      <ChevronRight className="w-4 h-4 text-muted group-hover:text-accent transition-colors" />
+                      <ChevronRight className="w-4 h-4 text-muted group-hover:text-accent transition-colors ml-1" />
                     </div>
                   </motion.div>
                 );
@@ -866,9 +965,9 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
               style={{ zIndex: 100 }}
-              className={`relative nm-card p-10 flex flex-col overflow-hidden transition-all duration-500 shadow-2xl ${extractedData ? 'w-[1100px] max-h-[92vh]' : 'w-[520px]'}`}
+              className={`relative nm-card p-10 flex flex-col transition-all duration-500 shadow-2xl ${extractedData ? 'w-[1200px] max-h-[92vh]' : 'w-[520px]'}`}
             >
-              <div className="flex items-center justify-between mb-10">
+              <div className="flex-shrink-0 flex items-center justify-between mb-10">
                 <div>
                   <h3 className="font-black text-foreground text-xl uppercase tracking-widest">Enterprise Ingest</h3>
                   <p className="text-[10px] text-accent font-black uppercase tracking-widest mt-1">Multi-Agent Swarm Logic</p>
@@ -883,222 +982,226 @@ const DashboardPage = ({ onSelectCandidate, currentUser, onUpdateContext }) => {
                 </button>
               </div>
 
-              {/* ───── INITIAL DROP ZONE ───── */}
-              {!isProcessing && !extractedData && (
-                <div className="space-y-6">
-                  <div
-                    onDragOver={handleDragOver}
-                    onDragLeave={handleDragLeave}
-                    onDrop={handleDrop}
-                    onClick={() => fileInputRef.current?.click()}
-                    className={`nm-well rounded-[2.5rem] p-16 flex flex-col items-center justify-center gap-6 cursor-pointer transition-all border-2 border-dashed ${isDragging
-                      ? 'border-accent bg-accent/5 scale-[1.01] shadow-inset-deep'
-                      : selectedFiles.length > 0 ? 'border-accent/40' : 'border-accent/10 hover:border-accent/30'
-                      }`}
-                  >
-                    <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".pdf,.docx,.txt" multiple />
-                    <div className="w-20 h-20 rounded-3xl nm-card flex items-center justify-center">
-                      <Upload className={`w-10 h-10 ${isDragging ? 'text-accent animate-bounce' : 'text-muted'}`} />
-                    </div>
-                    <div className="text-center">
-                      <p className="text-sm font-black text-foreground uppercase tracking-widest">Drop Batch Resumes</p>
-                      <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-wide">Or click to browse — Multi-file support active</p>
-                    </div>
-                  </div>
+              <div className="flex-1 overflow-y-auto pr-4 custom-scrollbar">
 
-                  {selectedFiles.length > 0 && (
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between px-2">
-                        <p className="text-[10px] font-black text-muted uppercase tracking-widest">{selectedFiles.length} Resumes Ready</p>
-                        <button onClick={() => setSelectedFiles([])} className="text-[10px] font-black text-red-400 uppercase">Clear Batch</button>
+                {/* ───── INITIAL DROP ZONE ───── */}
+                {!isProcessing && !extractedData && (
+                  <div className="space-y-6">
+                    <div
+                      onDragOver={handleDragOver}
+                      onDragLeave={handleDragLeave}
+                      onDrop={handleDrop}
+                      onClick={() => fileInputRef.current?.click()}
+                      className={`nm-well rounded-[2.5rem] p-16 flex flex-col items-center justify-center gap-6 cursor-pointer transition-all border-2 border-dashed ${isDragging
+                        ? 'border-accent bg-accent/5 scale-[1.01] shadow-inset-deep'
+                        : selectedFiles.length > 0 ? 'border-accent/40' : 'border-accent/10 hover:border-accent/30'
+                        }`}
+                    >
+                      <input type="file" ref={fileInputRef} onChange={handleFileChange} className="hidden" accept=".pdf,.docx,.txt" multiple />
+                      <div className="w-20 h-20 rounded-3xl nm-card flex items-center justify-center">
+                        <Upload className={`w-10 h-10 ${isDragging ? 'text-accent animate-bounce' : 'text-muted'}`} />
                       </div>
-                      <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
-                        {selectedFiles.map((f, i) => (
-                          <div key={i} className="nm-inset p-3 rounded-2xl flex items-center justify-between">
-                            <div className="flex items-center gap-3">
-                              <FileText className="w-4 h-4 text-accent" />
-                              <span className="text-[11px] font-bold text-foreground truncate max-w-[200px]">{f.name}</span>
+                      <div className="text-center">
+                        <p className="text-sm font-black text-foreground uppercase tracking-widest">Drop Batch Resumes</p>
+                        <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-wide">Or click to browse — Multi-file support active</p>
+                      </div>
+                    </div>
+
+                    {selectedFiles.length > 0 && (
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between px-2">
+                          <p className="text-[10px] font-black text-muted uppercase tracking-widest">{selectedFiles.length} Resumes Ready</p>
+                          <button onClick={() => setSelectedFiles([])} className="text-[10px] font-black text-red-400 uppercase">Clear Batch</button>
+                        </div>
+                        <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto pr-1">
+                          {selectedFiles.map((f, i) => (
+                            <div key={i} className="nm-inset p-3 rounded-2xl flex items-center justify-between">
+                              <div className="flex items-center gap-3">
+                                <FileText className="w-4 h-4 text-accent" />
+                                <span className="text-[11px] font-bold text-foreground truncate max-w-[200px]">{f.name}</span>
+                              </div>
+                              <button onClick={() => removeFile(i)} className="text-muted hover:text-red-500"><X className="w-3 h-3" /></button>
                             </div>
-                            <button onClick={() => removeFile(i)} className="text-muted hover:text-red-500"><X className="w-3 h-3" /></button>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* ───── BATCH PROCESSING STATE ───── */}
-              {isProcessing && (
-                <div className="space-y-8">
-                  <div className="nm-well rounded-[2.5rem] p-12 flex flex-col items-center justify-center gap-6">
-                    <div className="w-16 h-16 rounded-full nm-well flex items-center justify-center">
-                      <Clock className="w-8 h-8 text-accent animate-spin" />
-                    </div>
-                    <div className="text-center">
-                      <p className="text-lg font-black text-foreground uppercase tracking-widest animate-pulse">{statusLabel}</p>
-                      <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-widest">Parallel Analysis in Progress</p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 max-h-60 overflow-y-auto px-1">
-                    {uploadQueue.map((item, idx) => (
-                      <div key={idx} className="nm-well p-4 rounded-2xl flex items-center justify-between">
-                        <div className="flex items-center gap-4">
-                          <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
-                            <FileText className="w-5 h-5 text-muted" />
-                          </div>
-                          <div>
-                            <p className="text-xs font-black text-foreground">{item.file.name}</p>
-                            <p className="text-[9px] text-muted font-bold uppercase">{currentBatchResults[idx]?.status || 'In Queue'}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          {['shortlisted', 'screened', 'rejected', 'COMPLETED'].includes(currentBatchResults[idx]?.status) ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <div className="w-1.5 h-1.5 rounded-full bg-accent animate-ping" />}
+                          ))}
                         </div>
                       </div>
-                    ))}
+                    )}
                   </div>
-                </div>
-              )}
+                )}
 
-              {/* ───── BATCH RESULTS WITH SIDEBAR ───── */}
-              {extractedData && (
-                <div className="flex flex-col md:flex-row gap-10" onClick={e => e.stopPropagation()}>
-                  {/* Result Sidebar */}
-                  <div className="w-full md:w-72 flex-shrink-0 space-y-4 border-r border-accent/5 pr-6">
-                    <div className="flex items-center justify-between px-2 mb-2">
-                      <p className="text-[10px] font-black text-muted uppercase tracking-widest">Batch Results</p>
-                      <span className="text-[9px] font-black text-accent bg-accent/10 px-2 py-0.5 rounded-full">
-                        {currentBatchResults.length} Total
-                      </span>
+                {/* ───── BATCH PROCESSING STATE ───── */}
+                {isProcessing && (
+                  <div className="space-y-8">
+                    <div className="nm-well rounded-[2.5rem] p-12 flex flex-col items-center justify-center gap-6">
+                      <div className="w-16 h-16 rounded-full nm-well flex items-center justify-center">
+                        <Clock className="w-8 h-8 text-accent animate-spin" />
+                      </div>
+                      <div className="text-center">
+                        <p className="text-lg font-black text-foreground uppercase tracking-widest animate-pulse">{statusLabel}</p>
+                        <p className="text-[10px] text-muted font-bold mt-2 uppercase tracking-widest">Parallel Analysis in Progress</p>
+                      </div>
                     </div>
-                    <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
-                      {currentBatchResults.map((c, i) => (
-                        <button
-                          key={i}
-                          onClick={() => setSelectedIndex(i)}
-                          className={`w-full text-left p-4 rounded-2xl transition-all flex items-center gap-4 group ${selectedIndex === i ? 'nm-inset' : 'nm-well hover:nm-card'}`}
-                        >
-                          <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105 ${selectedIndex === i ? 'nm-card ring-2 ring-accent/20' : 'nm-inset'}`}>
-                            <span className={`text-sm font-black transition-colors ${selectedIndex === i ? 'text-accent' : 'text-muted'}`}>
-                              {c.match_score != null ? Math.round(c.match_score) : '—'}
-                            </span>
+
+                    <div className="grid grid-cols-1 gap-3 max-h-60 overflow-y-auto px-1">
+                      {uploadQueue.map((item, idx) => (
+                        <div key={idx} className="nm-well p-4 rounded-2xl flex items-center justify-between">
+                          <div className="flex items-center gap-4">
+                            <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
+                              <FileText className="w-5 h-5 text-muted" />
+                            </div>
+                            <div>
+                              <p className="text-xs font-black text-foreground">{item.file.name}</p>
+                              <p className="text-[9px] text-muted font-bold uppercase">{currentBatchResults[idx]?.status || 'In Queue'}</p>
+                            </div>
                           </div>
-                          <div className="min-w-0">
-                            <p className={`text-xs font-black truncate mb-1 ${selectedIndex === i ? 'text-accent' : 'text-foreground'}`}>{c.name || 'Processing...'}</p>
-                            <p className={`text-[8px] font-bold uppercase tracking-widest ${c.status === 'shortlisted' ? 'text-emerald-500' :
-                              c.status === 'error' ? 'text-red-400' : 'text-muted-secondary'
-                              }`}>{c.status}</p>
+                          <div className="flex items-center gap-2">
+                            {['shortlisted', 'screened', 'rejected', 'COMPLETED'].includes(currentBatchResults[idx]?.status) ? <CheckCircle2 className="w-4 h-4 text-emerald-500" /> : <div className="w-1.5 h-1.5 rounded-full bg-accent animate-ping" />}
                           </div>
-                        </button>
+                        </div>
                       ))}
                     </div>
                   </div>
+                )}
 
-                  {/* Main Content Area */}
-                  <div className="flex-1 space-y-8 min-w-0">
-                    {/* Candidate Identity */}
-                    <div className="nm-well rounded-3xl p-8 flex items-center gap-8 group">
-                      <div className="w-20 h-20 rounded-[1.5rem] nm-card flex items-center justify-center flex-shrink-0 transition-all group-hover:shadow-extruded">
-                        <span className="text-3xl font-black text-accent uppercase">
-                          {(extractedData?.personal_information?.name || "?").charAt(0)}
+                {/* ───── BATCH RESULTS WITH SIDEBAR ───── */}
+                {extractedData && (
+                  <div className="flex flex-col md:flex-row gap-10" onClick={e => e.stopPropagation()}>
+                    {/* Result Sidebar */}
+                    <div className="w-full md:w-72 flex-shrink-0 space-y-4 border-r border-accent/5 pr-6">
+                      <div className="flex items-center justify-between px-2 mb-2">
+                        <p className="text-[10px] font-black text-muted uppercase tracking-widest">Batch Results</p>
+                        <span className="text-[9px] font-black text-accent bg-accent/10 px-2 py-0.5 rounded-full">
+                          {currentBatchResults.length} Total
                         </span>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-3 mb-2">
-                          <h2 className="text-2xl font-black text-foreground truncate">{safeStr(extractedData?.personal_information?.name)}</h2>
-                          <span className="px-3 py-1 nm-inset rounded-full text-[9px] font-black text-emerald-500 uppercase tracking-widest">Verified Authenticity</span>
-                        </div>
-                        <p className="text-sm text-muted font-bold flex items-center gap-2">
-                          <MessageSquare className="w-3.5 h-3.5" /> {safeStr(extractedData?.personal_information?.contact)}
-                        </p>
+                      <div className="space-y-3 max-h-[600px] overflow-y-auto pr-2 custom-scrollbar">
+                        {currentBatchResults.map((c, i) => (
+                          <button
+                            key={i}
+                            onClick={() => setSelectedIndex(i)}
+                            className={`w-full text-left p-4 rounded-2xl transition-all flex items-center gap-4 group ${selectedIndex === i ? 'nm-inset' : 'nm-well hover:nm-card'}`}
+                          >
+                            <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105 ${selectedIndex === i ? 'nm-card ring-2 ring-accent/20' : 'nm-inset'}`}>
+                              <span className={`text-sm font-black transition-colors ${selectedIndex === i ? 'text-accent' : 'text-muted'}`}>
+                                {c.match_score != null ? Math.round(c.match_score) : '—'}
+                              </span>
+                            </div>
+                            <div className="min-w-0">
+                              <p className={`text-xs font-black truncate mb-1 ${selectedIndex === i ? 'text-accent' : 'text-foreground'}`}>{c.name || 'Processing...'}</p>
+                              <p className={`text-[8px] font-bold uppercase tracking-widest ${c.status === 'shortlisted' ? 'text-emerald-500' :
+                                c.status === 'error' ? 'text-red-400' : 'text-muted-secondary'
+                                }`}>{c.status}</p>
+                            </div>
+                          </button>
+                        ))}
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                      {/* Agent 3: Match Intelligence */}
-                      {matchAnalysis && (
-                        <div className="nm-card rounded-3xl p-8 border-2 border-accent/10 relative overflow-hidden group">
-                          <div className="flex items-center justify-between mb-8">
-                            <p className="text-[10px] font-black text-muted uppercase tracking-widest flex items-center gap-2">
-                              <Sparkles className="w-4 h-4 text-accent" /> AI Scrutiny
-                            </p>
-                            <div className="nm-inset px-4 py-2 rounded-2xl flex flex-col items-center">
-                              <span className="text-xl font-black text-accent">{matchAnalysis.match_percentage}%</span>
-                              <span className="text-[7px] font-black text-muted uppercase">Score</span>
-                            </div>
-                          </div>
-                          <p className="text-[13px] text-foreground font-medium leading-relaxed italic mb-8 border-l-2 border-accent/20 pl-4">
-                            "{matchAnalysis.summary}"
-                          </p>
-                          <div className="space-y-4">
-                            <div className="nm-well p-4 rounded-2xl">
-                              <p className="text-[8px] font-black text-emerald-500 uppercase tracking-widest mb-3">Key Strengths</p>
-                              <div className="flex flex-wrap gap-2">
-                                {safeArr(matchAnalysis.strengths).map((s, i) => (
-                                  <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-emerald-600">{s}</span>
-                                ))}
-                              </div>
-                            </div>
-                            <div className="nm-well p-4 rounded-2xl">
-                              <p className="text-[8px] font-black text-red-400 uppercase tracking-widest mb-3">Skill Gaps</p>
-                              <div className="flex flex-wrap gap-2">
-                                {safeArr(matchAnalysis.missing_skills || matchAnalysis.gaps).map((s, i) => (
-                                  <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-red-400">{s}</span>
-                                ))}
-                              </div>
-                            </div>
-                          </div>
+                    {/* Main Content Area */}
+                    <div className="flex-1 space-y-8 min-w-0">
+                      {/* Candidate Identity */}
+                      <div className="nm-well rounded-3xl p-8 flex items-center gap-8 group">
+                        <div className="w-20 h-20 rounded-[1.5rem] nm-card flex items-center justify-center flex-shrink-0 transition-all group-hover:shadow-extruded">
+                          <span className="text-3xl font-black text-accent uppercase">
+                            {(extractedData?.personal_information?.name || "?").charAt(0)}
+                          </span>
                         </div>
-                      )}
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-3 mb-2">
+                            <h2 className="text-2xl font-black text-foreground truncate">{safeStr(extractedData?.personal_information?.name)}</h2>
+                            <span className="px-3 py-1 nm-inset rounded-full text-[9px] font-black text-emerald-500 uppercase tracking-widest">Verified Authenticity</span>
+                          </div>
+                          <p className="text-sm text-muted font-bold flex items-center gap-2">
+                            <MessageSquare className="w-3.5 h-3.5" /> {safeStr(extractedData?.personal_information?.contact)}
+                          </p>
+                        </div>
+                      </div>
 
-                      {/* Agent 4 & 5: Audit reports */}
-                      <div className="space-y-8">
-                        {experienceAnalysis && (
-                          <div className="nm-well rounded-3xl p-8 relative overflow-hidden">
-                            <div className="flex items-center gap-4 mb-6">
-                              <div className="w-12 h-12 nm-card rounded-2xl flex items-center justify-center">
-                                <BarChart3 className="w-6 h-6 text-accent-secondary" />
-                              </div>
-                              <div>
-                                <p className="text-[9px] font-black text-muted uppercase tracking-widest">Experience Audit</p>
-                                <p className="text-xl font-black text-accent-secondary">{experienceAnalysis.adjusted_seniority}</p>
+                      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {/* Agent 3: Match Intelligence */}
+                        {matchAnalysis && (
+                          <div className="nm-card rounded-3xl p-8 border-2 border-accent/10 relative overflow-hidden group">
+                            <div className="flex items-center justify-between mb-8">
+                              <p className="text-[10px] font-black text-muted uppercase tracking-widest flex items-center gap-2">
+                                <Sparkles className="w-4 h-4 text-accent" /> AI Scrutiny
+                              </p>
+                              <div className="nm-inset px-4 py-2 rounded-2xl flex flex-col items-center">
+                                <span className="text-xl font-black text-accent">{matchAnalysis.match_percentage}%</span>
+                                <span className="text-[7px] font-black text-muted uppercase">Score</span>
                               </div>
                             </div>
-                            <div className="flex items-center justify-between p-4 nm-inset rounded-2xl mb-6">
-                              <p className="text-[10px] font-black text-muted uppercase">Calculated Tenure</p>
-                              <p className="text-lg font-black text-foreground">{experienceAnalysis.total_experience_years || '—'} Years</p>
+                            <p className="text-[13px] text-foreground font-medium leading-relaxed italic mb-8 border-l-2 border-accent/20 pl-4">
+                              "{matchAnalysis.summary}"
+                            </p>
+                            <div className="space-y-4">
+                              <div className="nm-well p-4 rounded-2xl">
+                                <p className="text-[8px] font-black text-emerald-500 uppercase tracking-widest mb-3">Key Strengths</p>
+                                <div className="flex flex-wrap gap-2">
+                                  {safeArr(matchAnalysis.strengths).map((s, i) => (
+                                    <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-emerald-600">{s}</span>
+                                  ))}
+                                </div>
+                              </div>
+                              <div className="nm-well p-4 rounded-2xl">
+                                <p className="text-[8px] font-black text-red-400 uppercase tracking-widest mb-3">Skill Gaps</p>
+                                <div className="flex flex-wrap gap-2">
+                                  {safeArr(matchAnalysis.missing_skills || matchAnalysis.gaps).map((s, i) => (
+                                    <span key={i} className="px-2.5 py-1.5 nm-card rounded-lg text-[10px] font-bold text-red-400">{s}</span>
+                                  ))}
+                                </div>
+                              </div>
                             </div>
-                            <p className="text-xs text-muted-secondary font-medium leading-relaxed italic">"{experienceAnalysis.justification}"</p>
                           </div>
                         )}
 
-                        {fraudAnalysis && (
-                          <div className={`nm-well rounded-3xl p-8 border-2 transition-colors ${fraudAnalysis.risk_level === 'High' ? 'border-red-500/20' : 'border-emerald-500/20'
-                            }`}>
-                            <div className="flex items-center gap-4 mb-4">
-                              <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
-                                <ShieldAlert className={`w-5 h-5 ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`} />
+                        {/* Agent 4 & 5: Audit reports */}
+                        <div className="space-y-8">
+                          {experienceAnalysis && (
+                            <div className="nm-well rounded-3xl p-8 relative overflow-hidden">
+                              <div className="flex items-center gap-4 mb-6">
+                                <div className="w-12 h-12 nm-card rounded-2xl flex items-center justify-center">
+                                  <BarChart3 className="w-6 h-6 text-accent-secondary" />
+                                </div>
+                                <div>
+                                  <p className="text-[9px] font-black text-muted uppercase tracking-widest">Experience Audit</p>
+                                  <p className="text-xl font-black text-accent-secondary">{experienceAnalysis.adjusted_seniority}</p>
+                                </div>
                               </div>
-                              <div>
-                                <p className="text-[9px] font-black text-muted uppercase tracking-widest">Integrity Audit</p>
-                                <p className={`text-sm font-black ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`}>
-                                  {fraudAnalysis.risk_level} Risk Detection
-                                </p>
+                              <div className="flex items-center justify-between p-4 nm-inset rounded-2xl mb-6">
+                                <p className="text-[10px] font-black text-muted uppercase">Calculated Tenure</p>
+                                <p className="text-lg font-black text-foreground">{experienceAnalysis.total_experience_years || '—'} Years</p>
                               </div>
+                              <p className="text-xs text-muted-secondary font-medium leading-relaxed italic">"{experienceAnalysis.justification}"</p>
                             </div>
-                            <p className="text-[11px] text-muted-secondary font-bold">{fraudAnalysis.summary || 'Profile authenticity verified via cross-referencing algorithms.'}</p>
-                          </div>
-                        )}
+                          )}
+
+                          {fraudAnalysis && (
+                            <div className={`nm-well rounded-3xl p-8 border-2 transition-colors ${fraudAnalysis.risk_level === 'High' ? 'border-red-500/20' : 'border-emerald-500/20'
+                              }`}>
+                              <div className="flex items-center gap-4 mb-4">
+                                <div className="w-10 h-10 nm-card rounded-xl flex items-center justify-center">
+                                  <ShieldAlert className={`w-5 h-5 ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`} />
+                                </div>
+                                <div>
+                                  <p className="text-[9px] font-black text-muted uppercase tracking-widest">Integrity Audit</p>
+                                  <p className={`text-sm font-black ${fraudAnalysis.risk_level === 'High' ? 'text-red-400' : 'text-emerald-500'}`}>
+                                    {fraudAnalysis.risk_level} Risk Detection
+                                  </p>
+                                </div>
+                              </div>
+                              <p className="text-[11px] text-muted-secondary font-bold">{fraudAnalysis.summary || 'Profile authenticity verified via cross-referencing algorithms.'}</p>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   </div>
-                </div>
-              )}
+                )}
+
+              </div>
 
               {/* ───── FOOTER ───── */}
-              <div className="mt-12 flex items-center justify-between relative z-10 border-t border-accent/5 pt-10">
+              <div className="mt-12 flex items-center justify-between relative z-10 border-t border-accent/5 pt-10 flex-shrink-0">
                 <div className="flex gap-4">
                   <div className={`flex items-center gap-2 px-4 py-2 nm-inset rounded-full transition-all ${isProcessing ? 'opacity-100' : 'opacity-0'}`}>
                     <div className="w-2 h-2 rounded-full bg-accent animate-pulse shadow-[0_0_8px_rgba(108,99,255,0.6)]" />
