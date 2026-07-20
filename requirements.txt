@@ -19,3 +19,4 @@ gunicorn==26.0.0
 psycopg[binary]
 pydantic
 python-docx
+flasgger==0.9.7.1
